@@ -7,7 +7,7 @@ function ConvertTo-WskDisplayText {
     if ($Value -is [string]) { return $Value }
     if ($Value -is [bool]) { return $Value.ToString().ToLowerInvariant() }
     if ($Value -is [ValueType]) { return [string]$Value }
-    return ($Value | ConvertTo-Json -Depth 12 -Compress)
+    return (ConvertTo-Json -InputObject $Value -Depth 12 -Compress)
 }
 
 function ConvertTo-WskHtml {

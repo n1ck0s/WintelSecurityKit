@@ -1,6 +1,6 @@
 # Pilot acceptance
 
-Use this checklist for the 0.2.1 pilot.
+Use this checklist for the 0.3.0 pilot. Use non-production targets for hardening and recovery validation.
 
 | Pilot target | Validate |
 | --- | --- |
@@ -13,6 +13,11 @@ Use this checklist for the 0.2.1 pilot.
 | BitLocker absent / unknown / suspended / encrypting / fully encrypted | Unavailable or unknown states remain Review; known Off/in-progress states fail; On/FullyEncrypted passes; no recovery material in output |
 | Restricted permissions / absent optional components | No false pass; Review/Error and clear evidence |
 | CIS profiles | Compare both generated sets of source rule IDs against the authorised edition, role and profiles. Independently verify every automated mapping against the benchmark's complete audit procedure on a representative server. |
+| Remote single/batch scan | Current account and prompted credentials; HTTPS where configured; unreachable host isolated; typed evidence and per-server reports return; session/staging cleanup |
+| Hardening preview/apply | Preview changes nothing; require selected controls and approval; verify backup before writes; reject changed baseline, machine identity, expired plan and drift |
+| Registry/firewall/SMB | Compare before/after with native tools; missing-value restoration information retained; effective Group Policy overrides visible; workload/management connectivity verified |
+| Local account policy | Grouped lockout settings remain consistent; full before export retained; domain-controller local-policy actions blocked |
+| Partial apply/disconnection | Backups remain on target; incomplete or uncertain results visible; operator recovery tested; no automatic restart or rollback claimed |
 
 For every target, independently compare a selection of passes and every unexpected failure with native Windows tools and the approved baseline. Confirm that reading explicit registry policy does not get mistaken for proof of effective enforcement or completed restart.
 

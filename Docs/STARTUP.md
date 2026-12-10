@@ -2,7 +2,9 @@
 
 ## Run a live assessment
 
-In kit 0.1.2, select **Run assessment** and look for the Windows PowerShell console. Windows can ask about the runner and again when it loads an Internet-marked module. Review the named file and respond according to your organisation's approval. After a completed run, the GUI enables **Open HTML report**.
+From kit 0.1.2 onward, select **Run assessment** and look for the Windows PowerShell console. Windows can ask about the runner and again when it loads an Internet-marked module. Review the named file and respond according to your organisation's approval. After a completed run, the GUI enables **Open HTML report**.
+
+For managed deployment without repeated unblocking or publisher prompts, sign every shipped PowerShell script/module and deploy the approved certificate trust. [Release signing guide](SIGNING.md)
 
 In 0.1.1 the GUI started the live runner with `-NonInteractive`. With an effective execution policy of `Unrestricted`, Windows PowerShell can still warn before running downloaded files. If a warning needs a response, the old runner can fail before collecting any evidence. A present `Zone.Identifier` alone does not identify the zone. [PowerShell execution policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1) · [Windows PowerShell launch options](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe?view=powershell-5.1)
 

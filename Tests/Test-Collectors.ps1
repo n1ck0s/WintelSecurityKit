@@ -129,6 +129,29 @@ $module = Import-Module (Join-Path $PSScriptRoot '..\Modules\Collectors.psm1') -
         Add-MockCall SecurityPolicy
         @{MinimumPasswordLength=14;ClearTextPassword=0}
     }
+    # Exercise the real registry fact reader with an in-memory native-key facade.
+    # No registry is opened or written, including the upper half of DWORD values.
+    $script:registryKey = [pscustomobject]@{Value=0;Kind=[Microsoft.Win32.RegistryValueKind]::DWord;Disposed=$false}
+    $script:registryKey | Add-Member ScriptMethod GetValueNames { @('Value') }
+    $script:registryKey | Add-Member ScriptMethod GetValue { param($name,$fallback,$options); $this.Value }
+    $script:registryKey | Add-Member ScriptMethod GetValueKind { param($name); $this.Kind }
+    $script:registryKey | Add-Member ScriptMethod Dispose { $this.Disposed=$true }
+    $script:registryBase = [pscustomobject]@{Key=$script:registryKey;Disposed=$false}
+    $script:registryBase | Add-Member ScriptMethod OpenSubKey { param($path,$writable); if ($writable) { throw 'Collector requested a writable registry key.' }; $this.Key }
+    $script:registryBase | Add-Member ScriptMethod Dispose { $this.Disposed=$true }
+    function Open-WskRegistryBase { $script:registryBase }
+    foreach ($case in @(
+        @{Native=[int]0;Expected=[long]0}, @{Native=[int]2147483647;Expected=[long]2147483647},
+        @{Native=[int]::MinValue;Expected=[long]2147483648}, @{Native=[int]-1;Expected=[long]4294967295}
+    )) {
+        $script:registryKey.Value=$case.Native
+        $registryFact=Get-WskRegistryFact -FactName 'Registry|SOFTWARE\Synthetic|Value'
+        Assert-Collector ($registryFact.State -eq 'Collected' -and $registryFact.Value -is [long] -and $registryFact.Value -eq $case.Expected) 'DWORD retains its unsigned native value'
+    }
+    $script:registryKey.Kind=[Microsoft.Win32.RegistryValueKind]::String; $script:registryKey.Value='-1'
+    $registryFact=Get-WskRegistryFact -FactName 'Registry|SOFTWARE\Synthetic|Value'
+    Assert-Collector ($registryFact.Value -is [string] -and $registryFact.Value -ceq '-1') 'registry string is not coerced to an unsigned number'
+    Assert-Collector ($script:registryKey.Disposed -and $script:registryBase.Disposed) 'native registry handles are disposed'
     function Get-WskRegistryFact {
         param([string]$FactName)
         New-WskFact -State Unavailable -Value $null -Evidence $FactName -Reason 'Synthetic missing value.'

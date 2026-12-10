@@ -2,14 +2,14 @@
 Set-StrictMode -Version Latest
 
 function Assert-WskMappingProperties {
-    param($Object, [string[]]$Names, [string]$Location)
+    param($Object, [string[]]$Names, [string]$Location, [string[]]$OptionalNames = @())
     if ($Object -isnot [pscustomobject]) { throw "Expected a JSON object in $Location." }
     $present = @($Object.PSObject.Properties.Name)
     foreach ($name in $Names) {
         if ($name -cnotin $present) { throw "Missing '$name' in $Location." }
     }
     foreach ($name in $present) {
-        if ($name -cnotin $Names) { throw "Unexpected '$name' in $Location." }
+        if ($name -cnotin $Names -and $name -cnotin $OptionalNames) { throw "Unexpected '$name' in $Location." }
     }
 }
 
@@ -98,7 +98,7 @@ function Import-WskXccdfMapping {
     $known = [Collections.Generic.HashSet[string]]::new($RuleIds, [StringComparer]::Ordinal)
     $mapped = [hashtable]::new([StringComparer]::Ordinal)
     foreach ($rule in $document.Rules) {
-        Assert-WskMappingProperties $rule @('RuleId','Fact','Operator','Expected','ExpectedDisplay') 'a mapping entry'
+        Assert-WskMappingProperties $rule @('RuleId','Fact','Operator','Expected','ExpectedDisplay') 'a mapping entry' -OptionalNames @('Hardening')
         foreach ($name in @('RuleId','Fact','Operator','ExpectedDisplay')) {
             if ($rule.$name -isnot [string] -or [string]::IsNullOrWhiteSpace($rule.$name)) { throw "Mapping '$name' must be a nonempty string." }
         }
@@ -106,6 +106,14 @@ function Import-WskXccdfMapping {
         if ($mapped.ContainsKey($rule.RuleId)) { throw "Duplicate mapping for '$($rule.RuleId)'." }
         $type = Get-WskMappedFactType $rule.Fact $Role
         Assert-WskMappedComparison $rule $type
+        if ($null -ne $rule.PSObject.Properties['Hardening']) {
+            Import-Module (Join-Path $PSScriptRoot '..\Modules\Hardening.psm1') -ErrorAction Stop
+            $control = [pscustomobject]@{
+                Id=$rule.RuleId; Title=$rule.RuleId; Assessment='Automated'; Roles=@($Role); Releases=@($Release)
+                Fact=$rule.Fact; Operator=$rule.Operator; Expected=$rule.Expected; Hardening=$rule.Hardening
+            }
+            Assert-WskHardeningControl -Control $control | Out-Null
+        }
         $mapped.Add($rule.RuleId, $rule)
     }
     return $mapped

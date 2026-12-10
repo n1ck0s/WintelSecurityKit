@@ -49,6 +49,12 @@ Review each profile's rule set against the source export before deployment. The 
 
 The importer accepts a standalone XCCDF 1.1 or 1.2 `Benchmark` document up to 64 MB. Extract the benchmark XML first if the download is a ZIP. It follows inherited profiles, group defaults and cluster selectors. Profiles that refine rule behaviour or set values retain those source directives and use manual review throughout. Item inheritance and conditional rule selection can require a resolved export. An unsupported selection stops the import before it publishes either file. [XCCDF specification](https://csrc.nist.gov/pubs/ir/7275/r4/upd1/final)
 
+## Add an explicitly reviewed hardening action
+
+An automated mapping rule may also include optional `Hardening` metadata. Review the exact target, desired value, native registry type where applicable, workload impact and restart requirements against the authorised benchmark. The importer validates and copies this data into the generated control; it never runs XCCDF fix scripts. Adding or changing an action changes the source mapping fingerprint and therefore the generated baseline identity.
+
+Use the generated JSON for **Preview hardening**, review and select the eligible actions, then explicitly confirm Apply. The supported handlers cover registry policies, firewall profiles, SMB settings and local account policy on non-DCs. Unsupported recommendations remain manual. See [HARDENING.md](HARDENING.md) for the metadata and workflow. `Samples\CisImport\hardening-mapping.example.json` demonstrates the pipeline using the same synthetic firewall rule; it contains no CIS recommendation.
+
 ## Try it with the included example
 
 The example uses an invented Windows Server 2022 member-server benchmark. Its two levels and firewall mapping demonstrate the workflow and contain no CIS recommendations. The ready-to-open JSON files can be selected directly in the kit. [Example Level 1 JSON](../Samples/CisImport/level-1.example.json) · [Example Level 2 JSON](../Samples/CisImport/level-2.example.json)

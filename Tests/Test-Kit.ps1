@@ -218,6 +218,24 @@ Test-Case 'Demo all supported releases and roles' {
         Assert-True ($r.Results.Count -eq $b.Controls.Count -and $r.Mode -eq 'Demo')
     } }
 }
+Test-Case 'Demo role casing preserves canonical identity and assessment results' {
+    $b=Import-WskBaseline (Join-Path $root 'Baselines\windows-server-foundation.v1.json')
+    foreach ($role in @('MemberServer','DomainController','StandaloneServer')) {
+        $canonical=New-WskDemoSnapshot $b -Role $role
+        $expected=Invoke-WskEvaluation $b $canonical.Context $canonical.Facts -Mode Demo
+        Assert-True ($expected.Summary.Evaluated -gt 0) "Fixture must evaluate controls for $role."
+        $expectedSummary=ConvertTo-Json -InputObject $expected.Summary -Compress
+        $variants=@($role.ToLowerInvariant(),($role.Substring(0,1).ToLowerInvariant() + $role.Substring(1)),$role.ToUpperInvariant())
+        foreach ($variant in $variants) {
+            $s=New-WskDemoSnapshot $b -Role $variant
+            Assert-True ($s.Context.Role -ceq $role) "Demo role '$variant' must be recorded as '$role'."
+            $r=Invoke-WskEvaluation $b $s.Context $s.Facts -Mode Demo
+            $actualSummary=ConvertTo-Json -InputObject $r.Summary -Compress
+            Assert-True ($actualSummary -ceq $expectedSummary) "Demo role '$variant' changed status counts or evaluated coverage."
+            Assert-True (($r.Results.Status -join ',') -ceq ($expected.Results.Status -join ',')) "Demo role '$variant' changed control applicability or results."
+        }
+    }
+}
 Test-Case 'HTML encoding, offline assets and CSV formula defence' {
     $b=Copy-JsonObject $baseline; $b.Controls[0].Title='<script>alert(1)</script>'; $b.Controls[1].Title='=1+1'
     $r=Invoke-WskEvaluation $b $context $facts -Mode Demo -ClientName '<img src=x onerror=alert(1)>'
@@ -230,6 +248,25 @@ Test-Case 'HTML encoding, offline assets and CSV formula defence' {
     Assert-True (($csv | Where-Object Id -eq 'FAIL').Title.StartsWith("'="))
     $json=Get-Content -LiteralPath $paths.JsonPath -Raw | ConvertFrom-Json
     Assert-True ($json.Results.Count -eq 6 -and $json.Mode -eq 'Demo')
+}
+Test-Case 'Reports preserve empty, single-value and multi-value evidence arrays' {
+    $b=Copy-JsonObject $baseline; $b.Controls=@((New-TestControl 'ARRAY' 'Contains' 'OnlyItem'))
+    $cases=@(
+        [pscustomobject]@{Value=@();Display='[]'},
+        [pscustomobject]@{Value=@('OnlyItem');Display='["OnlyItem"]'},
+        [pscustomobject]@{Value=@('OnlyItem','SecondItem');Display='["OnlyItem","SecondItem"]'}
+    )
+    foreach ($case in $cases) {
+        $r=Invoke-WskEvaluation $b $context @{ARRAY=(New-TestFact $case.Value)} -Mode Demo
+        $paths=Export-WskReport $r (Join-Path $out ('array-' + $case.Value.Count))
+        $csv=@(Import-Csv -LiteralPath $paths.CsvPath)
+        Assert-True ($csv[0].Actual -ceq $case.Display) "CSV changed array evidence: $($case.Display)"
+        $html=Get-Content -LiteralPath $paths.HtmlPath -Raw -Encoding UTF8
+        $expectedObserved='<dt>Observed</dt><dd class="pre">' + [System.Net.WebUtility]::HtmlEncode($case.Display) + '</dd>'
+        Assert-True ($html.Contains($expectedObserved)) "HTML changed array evidence: $($case.Display)"
+        $json=Get-Content -LiteralPath $paths.JsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-True ($json.Results[0].Actual -is [array] -and $json.Results[0].Actual.Count -eq $case.Value.Count) 'JSON must retain the original evidence array.'
+    }
 }
 Write-Host "Tests: $script:passed passed; $script:failed failed. Artifacts: $out"
 if ($script:failed -gt 0) { exit 1 }

@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-Runs an offline-capable, read-only local Windows Server posture assessment.
+Runs an offline-capable, read-only Windows Server posture assessment.
 .DESCRIPTION
 Use -Demo to render synthetic results without querying this host. Live scans require
 64-bit Windows PowerShell 5.1 on Server 2019, 2022 or 2025. Output contains server
@@ -12,6 +12,8 @@ Optional unique identifier supplied by a launcher to correlate a run with its JS
 .\Invoke-WintelSecurityAssessment.ps1 -ClientName 'Example client'
 .EXAMPLE
 .\Invoke-WintelSecurityAssessment.ps1 -Demo -DemoRole DomainController
+.EXAMPLE
+.\Invoke-WintelSecurityAssessment.ps1 -ComputerName 'SERVER01','SERVER02' -PromptForCredential
 #>
 [CmdletBinding()]
 param(
@@ -22,7 +24,11 @@ param(
     [switch]$Demo,
     [ValidateSet('MemberServer','DomainController','StandaloneServer')][string]$DemoRole = 'MemberServer',
     [ValidateSet('2019','2022','2025')][string]$DemoRelease = '2022',
-    [guid]$RunId = [guid]::NewGuid()
+    [guid]$RunId = [guid]::NewGuid(),
+    [string[]]$ComputerName,
+    [string]$ComputerListPath,
+    [switch]$PromptForCredential,
+    [switch]$UseSSL
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -31,6 +37,17 @@ try {
     if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
         throw "This kit requires an approved FullLanguage session. Current language mode: $($ExecutionContext.SessionState.LanguageMode). See Docs\STARTUP.md."
     }
+    if ($PSBoundParameters.ContainsKey('ComputerName') -or $PSBoundParameters.ContainsKey('ComputerListPath')) {
+        if ($Demo) { throw 'Demo cannot be combined with remote targets.' }
+        $stage = 'starting remote assessment'
+        $remoteOptions = @{ Operation='Assess'; RunId=$RunId; ClientName=$ClientName }
+        foreach ($name in @('ComputerName','ComputerListPath','BaselinePath','OutputDirectory','ExceptionsPath','PromptForCredential','UseSSL')) {
+            if ($PSBoundParameters.ContainsKey($name)) { $remoteOptions[$name]=$PSBoundParameters[$name] }
+        }
+        & (Join-Path $PSScriptRoot 'Invoke-WintelSecurityRemote.ps1') @remoteOptions
+        exit $LASTEXITCODE
+    }
+    if ($PromptForCredential -or $UseSSL) { throw 'Remote connection options require ComputerName or ComputerListPath.' }
     if ([string]::IsNullOrWhiteSpace($BaselinePath)) { $BaselinePath = Join-Path $PSScriptRoot 'Baselines\windows-server-foundation.v1.json' }
     if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $PSScriptRoot 'Reports' }
     $started = [datetime]::UtcNow.ToString('o')

@@ -62,7 +62,13 @@ Strings are never coerced to booleans or numbers. A type mismatch produces Error
 
 Registry example: `Registry|SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System|EnableLUA` in JSON. Only HKLM is supported; omit an HKLM prefix. Standard JSON requires backslashes within paths to be doubled. JSON is a trusted local configuration input; review custom paths to avoid collecting unnecessary sensitive values.
 
+DWORD evidence is normalized to its unsigned value, from 0 through 4294967295. Use `4294967295`, not `-1`, for a DWORD containing `0xffffffff` in custom comparisons. Registry strings and other native types are not coerced.
+
 Collectors are cached per source during a scan. Each fact has State (Collected/Unavailable/Error), typed Value, Evidence and Reason. Reports preserve the observed value and source evidence. There is no executable rule DSL, compound expression or dependency evaluator in this release: split conditions into precise controls, add a reviewed collector, or use manual evidence.
+
+## Optional hardening actions
+
+Automated controls may include `Hardening` metadata with `Kind`, typed `Value`, Boolean `RestartRequired`, nonempty `Impact`, and `ValueKind` for registry actions. The value must satisfy the existing comparison; the action target is derived from `Fact`. Assessment does not execute this metadata. Hardening validates it during preview and again before an explicitly approved apply. Unsupported or unannotated controls remain manual for remediation. [Hardening schema and workflow](HARDENING.md)
 
 ## Baseline review before release
 

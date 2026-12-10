@@ -1,4 +1,6 @@
 Reports/
+HardeningReports/
+Backups/
 Baselines/Imported/
 Tests/Output/
 *.log

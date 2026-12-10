@@ -67,7 +67,149 @@ try {
     $logBox.Clear()
     Complete-WskAssessment -ExitCode 1
     if ($openButton.Enabled -or $script:lastHtmlPath -or $logBox.Text -notlike '*No unique completed report*') { throw 'Report with a matching prefix but different full run ID was accepted.' }
-    Write-Host 'PASS: interactive console configuration, packaged sample, CLI reproduction, synthetic results, full run ID matching, stale report rejection and quoted Unicode arguments.'
+    # New operation routes are captured here; no remote provider or hardening
+    # entry point is executed by these workflow tests.
+    $script:mockLaunchCount = 0
+    $script:capturedArguments = ''
+    function Start-WskConsoleProcess {
+        param([Diagnostics.ProcessStartInfo]$StartInfo)
+        if (-not $StartInfo.UseShellExecute -or $StartInfo.WindowStyle -ne 'Normal' -or $StartInfo.Arguments -match '-ExecutionPolicy|-EncodedCommand|-Command') {
+            throw 'Remote and hardening operations must retain the visible native console contract.'
+        }
+        $script:capturedArguments = $StartInfo.Arguments
+        $script:mockLaunchCount++
+        $process = [pscustomobject]@{HasExited=$true;ExitCode=0}
+        $process | Add-Member -MemberType ScriptMethod -Name Dispose -Value { }
+        return $process
+    }
+    function Get-TestGuiArgument {
+        param([string]$Name)
+        $pattern = '"-' + [regex]::Escape($Name) + '"\s+"([^"]+)"'
+        if ($script:capturedArguments -notmatch $pattern) { throw "Missing launcher argument: $Name" }
+        return $Matches[1]
+    }
+    function New-TestGuiPlan {
+        [pscustomobject]@{
+            SchemaVersion='1.0';PlanId=[guid]::NewGuid().ToString('N');RunId=$script:runId.ToString('N');CreatedAtUtc=[datetime]::UtcNow.ToString('o');KitVersion='0.3.0'
+            Context=[pscustomobject]@{ComputerName='SYNTHETIC-SERVER';MachineId='12345678-abcd-5678-9abc-123456789abc';Supported=$true}
+            ClientName=$clientField.Text;Baseline=[pscustomobject]@{Id='test';Version='1';Sha256=('a'*64)}
+            Actions=@(
+                [pscustomobject]@{ControlId='TEST-READY';Fact='Registry.Test';Title='Synthetic registry setting';Current=[pscustomobject]@{Value=0};Proposed=1;Status='Ready';Reason='Synthetic change';RestartRequired=$true;Impact='Synthetic compatibility impact'},
+                [pscustomobject]@{ControlId='TEST-BLOCKED';Fact='Registry.Blocked';Title='Synthetic blocked setting';Current=$null;Proposed=1;Status='Blocked';Reason='Missing evidence';RestartRequired=$false;Impact='Do not apply'}
+            )
+        }
+    }
+    function Complete-TestGuiOperation {
+        param($Report, [string]$Stem, [int]$ExitCode=0)
+        $suffix = if (-not $script:isRemoteOperation -and $script:operation -ne 'Assess') { $script:runId.ToString('N') } else { $script:runId.ToString('N').Substring(0,8) }
+        $directory = Join-Path $script:activeOutput ('synthetic-' + $suffix)
+        $null = New-Item -ItemType Directory -Path $directory -Force
+        $Report | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $directory ($Stem + '.json')) -Encoding UTF8
+        '<!doctype html><title>Synthetic GUI fixture</title>' | Set-Content -LiteralPath (Join-Path $directory ($Stem + '.html')) -Encoding UTF8
+        $timer.Stop()
+        if ($null -ne $script:scanProcess) { $script:scanProcess.Dispose(); $script:scanProcess=$null }
+        Complete-WskAssessment -ExitCode $ExitCode
+        return $directory
+    }
+    $outputField.Text = Join-Path $testDirectory ('Output\GUI workflows ' + [guid]::NewGuid().ToString('N').Substring(0,8))
+    $targetMode.SelectedIndex = 1
+    if (-not $targetsField.Enabled -or -not $credentialCheck.Enabled -or -not $sslCheck.Enabled) { throw 'Remote target options were not enabled.' }
+    $targetsField.Text = "SERVER-A, SERVER-B`r`nSERVER-C;SERVER-D"
+    $credentialCheck.Checked = $true; $sslCheck.Checked = $true
+    $exceptionFixture = Join-Path $script:kitRoot 'Samples\exceptions.example.json'
+    $exceptionField.Text = $exceptionFixture
+    Start-WskAssessment
+    if ($null -eq $script:scanProcess -or $script:capturedArguments -notlike '*Invoke-WintelSecurityRemote.ps1*' -or
+        $script:capturedArguments -notmatch '"-PromptForCredential"' -or $script:capturedArguments -notmatch '"-UseSSL"' -or
+        (Get-TestGuiArgument 'Operation') -cne 'Assess') { throw 'Remote scan did not pass the expected entry point, mode and connection switches.' }
+    $targetFile = Get-TestGuiArgument 'ComputerListPath'
+    $targetLines = @(Get-Content -LiteralPath $targetFile)
+    if (($targetLines -join ',') -cne 'SERVER-A,SERVER-B,SERVER-C,SERVER-D' -or $script:capturedArguments -match '(?i)password') { throw 'Target list was malformed or credentials were serialized.' }
+    $batch = [pscustomobject]@{RunId=$script:runId.ToString('N');StartedAtUtc=[datetime]::UtcNow.ToString('o');Targets=@(
+        [pscustomobject]@{ComputerName='SERVER-A';Status='Completed';Error='';ReportPath='SERVER-A/SecurityAssessment.html';Summary=@{}},
+        [pscustomobject]@{ComputerName='SERVER-B';Status='Failed';Error='Synthetic connection failure';ReportPath='';Summary=$null})}
+    $null = Complete-TestGuiOperation $batch 'BatchAssessment' 2
+    if (-not $openButton.Enabled -or $script:lastHtmlPath -notlike '*BatchAssessment.html' -or $statusLabel.Text -notlike '*1 server(s) completed; 1 failed*' -or $logBox.Text -notlike '*Synthetic connection failure*') {
+        throw 'Batch result did not retain completed and failed target outcomes.'
+    }
+    $before = $script:mockLaunchCount
+    Start-WskHardeningPreview
+    if ($script:mockLaunchCount -ne $before -or $logBox.Text -notlike '*exactly one remote server*') { throw 'Multiple-target hardening preview was allowed.' }
+    $targetsField.Text = 'SERVER-A'
+    Start-WskHardeningPreview
+    if ((Get-TestGuiArgument 'Operation') -cne 'Preview' -or $script:capturedArguments -match '"-Approved"|"-Apply"') { throw 'Preview launched an apply operation.' }
+    if ((Get-TestGuiArgument 'ExceptionsPath') -cne $exceptionFixture) { throw 'Hardening preview silently discarded the exception ledger.' }
+    $plan = New-TestGuiPlan
+    $null = Complete-TestGuiOperation $plan 'HardeningPlan'
+    if ($null -eq $script:hardeningPlan -or $applyButton.Enabled -or @(Get-WskSelectedControlIds).Count -ne 0 -or -not $planGrid.Rows[1].Cells['Selected'].ReadOnly) {
+        throw 'Preview must display an unselected plan and block ineligible controls.'
+    }
+    $planPath = $script:hardeningPlanPath
+    $before = $script:mockLaunchCount
+    Start-WskHardeningApply
+    if ($script:mockLaunchCount -ne $before) { throw 'Apply launched without a selected change.' }
+    $planGrid.Rows[0].Cells['Selected'].Value = $true
+    $planGrid.Rows[1].Cells['Selected'].Value = $true
+    Update-WskApplyState
+    if (-not $applyButton.Enabled -or (@(Get-WskSelectedControlIds) -join ',') -cne 'TEST-READY') { throw 'Only selected Ready controls may be applied.' }
+    $script:allowTestApply = $false
+    function Confirm-WskHardeningApply {
+        param($Plan, [string[]]$ControlIds)
+        if ($Plan.Context.ComputerName -cne 'SYNTHETIC-SERVER' -or ($ControlIds -join ',') -cne 'TEST-READY') { throw 'Confirmation did not receive the actual server and selected changes.' }
+        return $script:allowTestApply
+    }
+    $originalPlanBytes = [IO.File]::ReadAllBytes($planPath)
+    [IO.File]::AppendAllText($planPath, ' ')
+    Start-WskHardeningApply
+    if ($script:mockLaunchCount -ne $before -or $null -ne $script:hardeningPlan -or $logBox.Text -notlike '*plan file changed after preview*') { throw 'Changed plan file was accepted after review.' }
+    [IO.File]::WriteAllBytes($planPath, $originalPlanBytes)
+    Show-WskHardeningPlan -Plan $plan -Path $planPath
+    $planGrid.Rows[0].Cells['Selected'].Value = $true
+    Start-WskHardeningApply
+    if ($script:mockLaunchCount -ne $before -or $null -eq $script:hardeningPlan) { throw 'Cancelled confirmation started an operation or discarded the preview.' }
+    $script:allowTestApply = $true
+    Start-WskHardeningApply
+    if ($script:mockLaunchCount -ne ($before+1) -or (Get-TestGuiArgument 'Operation') -cne 'Apply' -or
+        (Get-TestGuiArgument 'PlanPath') -cne $planPath -or $script:capturedArguments -notmatch '"-Approved"' -or $applyButton.Enabled) { throw 'Confirmed remote Apply did not use the reviewed plan.' }
+    if ((@(Get-Content -LiteralPath (Get-TestGuiArgument 'ControlListPath')) -join ',') -cne 'TEST-READY') { throw 'Apply sent a control that was not selected and Ready.' }
+    if ((Get-TestGuiArgument 'ExceptionsPath') -cne $exceptionFixture) { throw 'Hardening apply silently discarded the exception ledger.' }
+    $applyResult = [pscustomobject]@{RunId=$script:runId.ToString('N');PlanId=$plan.PlanId;StartedAtUtc=[datetime]::UtcNow.ToString('o')}
+    $null = Complete-TestGuiOperation $applyResult 'HardeningResult'
+    if (-not $openButton.Enabled -or $script:lastHtmlPath -notlike '*HardeningResult.html' -or $applyButton.Enabled -or $null -ne $script:hardeningPlan) { throw 'Apply result was not exposed or the consumed preview was reusable.' }
+    # Every input that changes the reviewed operation invalidates its plan.
+    foreach ($change in @(
+        { $clientField.Text += 'x' }, { $baselineField.Text += 'x' }, { $exceptionField.Text += 'x' },
+        { $outputField.Text += 'x' }, { $targetsField.Text += 'x' },
+        { $credentialCheck.Checked = -not $credentialCheck.Checked }, { $sslCheck.Checked = -not $sslCheck.Checked },
+        { $targetMode.SelectedIndex = 1 - $targetMode.SelectedIndex }
+    )) {
+        Show-WskHardeningPlan -Plan $plan -Path $planPath
+        $planGrid.Rows[0].Cells['Selected'].Value = $true
+        & $change
+        if ($null -ne $script:hardeningPlan -or $applyButton.Enabled) { throw 'Changed inputs did not invalidate the hardening preview.' }
+    }
+    $baselineField.Text = ''; $exceptionField.Text = $exceptionFixture; $targetMode.SelectedIndex = 0
+    if ($targetsField.Enabled -or $credentialCheck.Enabled -or $sslCheck.Enabled) { throw 'Remote options remained active for local operation.' }
+    Start-WskHardeningPreview
+    if ($script:capturedArguments -notlike '*Invoke-WintelSecurityHardening.ps1*' -or $script:capturedArguments -match '"-ComputerListPath"|"-PromptForCredential"|"-UseSSL"|"-Apply"|"-Approved"') { throw 'Local preview did not use the local, read-only entry point.' }
+    if ((Get-TestGuiArgument 'ExceptionsPath') -cne $exceptionFixture) { throw 'Local hardening preview silently discarded the exception ledger.' }
+    $localPlan = New-TestGuiPlan
+    $localDirectory = Complete-TestGuiOperation $localPlan 'HardeningPlan'
+    if ($null -eq $script:hardeningPlan -or -not $localDirectory.EndsWith($script:runId.ToString('N'))) { throw 'Local hardening report with a full run-ID folder suffix was not discovered.' }
+    $localPlan.CreatedAtUtc = $script:startedAt.AddSeconds(-1).ToString('o')
+    $localPlan | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $localDirectory 'HardeningPlan.json') -Encoding UTF8
+    Invalidate-WskHardeningPlan
+    Complete-WskAssessment -ExitCode 0
+    if ($openButton.Enabled -or $null -ne $script:hardeningPlan -or $logBox.Text -notlike '*predates this operation*') { throw 'A stale hardening preview was accepted.' }
+    $localPlan.CreatedAtUtc = [datetime]::UtcNow.ToString('o')
+    $localPlan.RunId = $script:runId.ToString('N').Substring(0,8) + [guid]::NewGuid().ToString('N').Substring(8)
+    $localPlan | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $localDirectory 'HardeningPlan.json') -Encoding UTF8
+    Complete-WskAssessment -ExitCode 0
+    if ($openButton.Enabled -or $null -ne $script:hardeningPlan -or $logBox.Text -notlike '*No unique completed HardeningPlan*') { throw 'A different full run ID was accepted as the current preview.' }
+    Show-WskHardeningPlan -Plan $plan -Path $planPath
+    Show-WskBundledSample
+    if ($null -ne $script:hardeningPlan -or $applyButton.Enabled) { throw 'Loading a synthetic sample must discard any apply eligibility.' }
+    Write-Host 'PASS: local demo, remote routing, credentials/exceptions, batch failures, preview selection, confirmed apply, changed-plan/input invalidation, short/full-ID folders, stale/full-ID rejection and sample isolation.'
 } finally {
     $timer.Stop()
     $timer.Dispose()
@@ -75,5 +217,6 @@ try {
         if (-not $script:scanProcess.HasExited) { $script:scanProcess.Kill() }
         $script:scanProcess.Dispose()
     }
+    Remove-WskRequestFiles
     $form.Dispose()
 }

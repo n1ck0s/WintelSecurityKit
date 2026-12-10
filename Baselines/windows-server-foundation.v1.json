@@ -1,8 +1,8 @@
-﻿{
+{
     "SchemaVersion":  "1.0",
     "Id":  "windows-server-foundation",
     "Name":  "Windows Server Foundation Posture",
-    "Version":  "1.0.0",
+    "Version":  "1.1.0",
     "Framework":  "Windows Server foundation posture (documented Microsoft settings)",
     "Description":  "Original, limited configuration assessment for Windows Server 2019, 2022 and 2025. It is not a complete CIS, Microsoft security baseline, DISA STIG or Essential Eight assessment. Thresholds are kit policy choices. Explicit registry checks assess policy values; missing evidence remains Review. Review customer requirements and platform-specific behavior before remediation.",
     "SourceUrls":  [
@@ -59,7 +59,13 @@
                          "ExpectedDisplay":  "Enabled",
                          "Rationale":  "Host firewall profiles should remain enabled.",
                          "Remediation":  "Enable this profile through approved firewall policy.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line",
+                         "Hardening":  {
+                                           "Kind":  "Firewall",
+                                           "Value":  true,
+                                           "RestartRequired":  false,
+                                           "Impact":  "May block inbound application or management traffic unless suitable allow rules already exist. Domain policy can override local settings."
+                                       }
                      },
                      {
                          "Id":  "WSK-002",
@@ -83,7 +89,13 @@
                          "ExpectedDisplay":  "Block",
                          "Rationale":  "Unmatched inbound connections should be blocked.",
                          "Remediation":  "Set the profile default inbound action to Block; review allowed rules separately.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line",
+                         "Hardening":  {
+                                           "Kind":  "Firewall",
+                                           "Value":  "Block",
+                                           "RestartRequired":  false,
+                                           "Impact":  "May block inbound application or management traffic unless suitable allow rules already exist. Domain policy can override local settings."
+                                       }
                      },
                      {
                          "Id":  "WSK-003",
@@ -107,7 +119,13 @@
                          "ExpectedDisplay":  "Enabled",
                          "Rationale":  "Host firewall profiles should remain enabled.",
                          "Remediation":  "Enable this profile through approved firewall policy.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line",
+                         "Hardening":  {
+                                           "Kind":  "Firewall",
+                                           "Value":  true,
+                                           "RestartRequired":  false,
+                                           "Impact":  "May block inbound application or management traffic unless suitable allow rules already exist. Domain policy can override local settings."
+                                       }
                      },
                      {
                          "Id":  "WSK-004",
@@ -131,7 +149,13 @@
                          "ExpectedDisplay":  "Block",
                          "Rationale":  "Unmatched inbound connections should be blocked.",
                          "Remediation":  "Set the profile default inbound action to Block; review allowed rules separately.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line",
+                         "Hardening":  {
+                                           "Kind":  "Firewall",
+                                           "Value":  "Block",
+                                           "RestartRequired":  false,
+                                           "Impact":  "May block inbound application or management traffic unless suitable allow rules already exist. Domain policy can override local settings."
+                                       }
                      },
                      {
                          "Id":  "WSK-005",
@@ -155,7 +179,13 @@
                          "ExpectedDisplay":  "Enabled",
                          "Rationale":  "Host firewall profiles should remain enabled.",
                          "Remediation":  "Enable this profile through approved firewall policy.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line",
+                         "Hardening":  {
+                                           "Kind":  "Firewall",
+                                           "Value":  true,
+                                           "RestartRequired":  false,
+                                           "Impact":  "May block inbound application or management traffic unless suitable allow rules already exist. Domain policy can override local settings."
+                                       }
                      },
                      {
                          "Id":  "WSK-006",
@@ -179,7 +209,13 @@
                          "ExpectedDisplay":  "Block",
                          "Rationale":  "Unmatched inbound connections should be blocked.",
                          "Remediation":  "Set the profile default inbound action to Block; review allowed rules separately.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/configure-with-command-line",
+                         "Hardening":  {
+                                           "Kind":  "Firewall",
+                                           "Value":  "Block",
+                                           "RestartRequired":  false,
+                                           "Impact":  "May block inbound application or management traffic unless suitable allow rules already exist. Domain policy can override local settings."
+                                       }
                      },
                      {
                          "Id":  "WSK-007",
@@ -203,7 +239,13 @@
                          "ExpectedDisplay":  "Disabled",
                          "Rationale":  "Legacy SMB1 increases exposure. This checks server protocol configuration only.",
                          "Remediation":  "Remove legacy dependencies, then disable SMB1 through change control; separately verify the SMB1 client feature.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/detect-enable-and-disable-smbv1-v2-v3"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/detect-enable-and-disable-smbv1-v2-v3",
+                         "Hardening":  {
+                                           "Kind":  "SmbServer",
+                                           "Value":  false,
+                                           "RestartRequired":  false,
+                                           "Impact":  "May disconnect SMB clients or break legacy devices and applications. Schedule changes with workload owners."
+                                       }
                      },
                      {
                          "Id":  "WSK-008",
@@ -227,7 +269,13 @@
                          "ExpectedDisplay":  "Required",
                          "Rationale":  "Require integrity protection for incoming SMB sessions.",
                          "Remediation":  "Require SMB server signing after validating client compatibility.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing",
+                         "Hardening":  {
+                                           "Kind":  "SmbServer",
+                                           "Value":  true,
+                                           "RestartRequired":  false,
+                                           "Impact":  "May disconnect SMB clients or break legacy devices and applications. Schedule changes with workload owners."
+                                       }
                      },
                      {
                          "Id":  "WSK-009",
@@ -251,7 +299,13 @@
                          "ExpectedDisplay":  "Required",
                          "Rationale":  "Require integrity protection for outgoing SMB sessions.",
                          "Remediation":  "Require SMB client signing after validating target compatibility.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing",
+                         "Hardening":  {
+                                           "Kind":  "SmbClient",
+                                           "Value":  true,
+                                           "RestartRequired":  false,
+                                           "Impact":  "May prevent connections to unsigned or guest-only file shares. Schedule changes with workload owners."
+                                       }
                      },
                      {
                          "Id":  "WSK-010",
@@ -275,7 +329,13 @@
                          "ExpectedDisplay":  "Disabled",
                          "Rationale":  "Guest SMB authentication lacks normal authenticated-session protections.",
                          "Remediation":  "Disable insecure guest logons; replace or reconfigure guest-only storage.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows-server/storage/file-server/enable-insecure-guest-logons-smb2-and-smb3"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows-server/storage/file-server/enable-insecure-guest-logons-smb2-and-smb3",
+                         "Hardening":  {
+                                           "Kind":  "SmbClient",
+                                           "Value":  false,
+                                           "RestartRequired":  false,
+                                           "Impact":  "May prevent connections to unsigned or guest-only file shares. Schedule changes with workload owners."
+                                       }
                      },
                      {
                          "Id":  "WSK-011",
@@ -397,7 +457,13 @@
                          "ExpectedDisplay":  "At least 14 characters (kit threshold)",
                          "Rationale":  "A local merged-policy value is a configuration observation, not proof of all users password strength.",
                          "Remediation":  "Set a tested local-account minimum length of at least 14, or use an approved customer profile. Assess domain accounts separately.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/azure/governance/policy/samples/guest-configuration-baseline-windows"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/azure/governance/policy/samples/guest-configuration-baseline-windows",
+                         "Hardening":  {
+                                           "Kind":  "AccountPolicy",
+                                           "Value":  14,
+                                           "RestartRequired":  false,
+                                           "Impact":  "Changes local account password or lockout behavior; service accounts and users may be affected. Domain accounts are outside this action."
+                                       }
                      },
                      {
                          "Id":  "WSK-016",
@@ -420,7 +486,13 @@
                          "ExpectedDisplay":  "Enabled (1)",
                          "Rationale":  "Complexity policy is checked only for the local account policy.",
                          "Remediation":  "Enable complexity in the approved local-account policy; validate actual identity controls separately.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/security-policy-settings/password-must-meet-complexity-requirements"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/security-policy-settings/password-must-meet-complexity-requirements",
+                         "Hardening":  {
+                                           "Kind":  "AccountPolicy",
+                                           "Value":  1,
+                                           "RestartRequired":  false,
+                                           "Impact":  "Changes local account password or lockout behavior; service accounts and users may be affected. Domain accounts are outside this action."
+                                       }
                      },
                      {
                          "Id":  "WSK-017",
@@ -443,7 +515,13 @@
                          "ExpectedDisplay":  "At least 24 remembered passwords",
                          "Rationale":  "Password history limits reuse; password-age policy and managed-account design also affect effectiveness.",
                          "Remediation":  "Configure local password history to 24 and review minimum age alongside account-management requirements.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/enforce-password-history"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/enforce-password-history",
+                         "Hardening":  {
+                                           "Kind":  "AccountPolicy",
+                                           "Value":  24,
+                                           "RestartRequired":  false,
+                                           "Impact":  "Changes local account password or lockout behavior; service accounts and users may be affected. Domain accounts are outside this action."
+                                       }
                      },
                      {
                          "Id":  "WSK-018",
@@ -469,7 +547,13 @@
                          "ExpectedDisplay":  "1 to 10 attempts (kit range)",
                          "Rationale":  "A nonzero threshold limits repeated guessing. Very low thresholds can create denial-of-service risk.",
                          "Remediation":  "Use the approved local lockout policy; 10 attempts is a starting point. Validate duration, reset interval and operational impact together.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/account-lockout-threshold"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/account-lockout-threshold",
+                         "Hardening":  {
+                                           "Kind":  "AccountPolicy",
+                                           "Value":  10,
+                                           "RestartRequired":  false,
+                                           "Impact":  "Changes local account password or lockout behavior; service accounts and users may be affected. Domain accounts are outside this action."
+                                       }
                      },
                      {
                          "Id":  "WSK-019",
@@ -492,7 +576,13 @@
                          "ExpectedDisplay":  "At least 15 minutes (kit threshold)",
                          "Rationale":  "This checks the reset interval alone; a passing value does not establish that lockout is enabled.",
                          "Remediation":  "Review with WSK-018 and the effective lockout duration. Select a tested reset interval and document customer-specific exceptions.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/security-policy-settings/reset-account-lockout-counter-after"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/security-policy-settings/reset-account-lockout-counter-after",
+                         "Hardening":  {
+                                           "Kind":  "AccountPolicy",
+                                           "Value":  15,
+                                           "RestartRequired":  false,
+                                           "Impact":  "Changes local account password or lockout behavior; service accounts and users may be affected. Domain accounts are outside this action."
+                                       }
                      },
                      {
                          "Id":  "WSK-020",
@@ -515,7 +605,13 @@
                          "ExpectedDisplay":  "Disabled (0)",
                          "Rationale":  "Reversible storage increases credential exposure. Policy state does not prove existing passwords were replaced.",
                          "Remediation":  "Disable reversible storage after removing dependencies; follow the approved process to replace affected credentials.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/store-passwords-using-reversible-encryption"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/store-passwords-using-reversible-encryption",
+                         "Hardening":  {
+                                           "Kind":  "AccountPolicy",
+                                           "Value":  0,
+                                           "RestartRequired":  false,
+                                           "Impact":  "Changes local account password or lockout behavior; service accounts and users may be affected. Domain accounts are outside this action."
+                                       }
                      },
                      {
                          "Id":  "WSK-021",
@@ -539,7 +635,14 @@
                          "ExpectedDisplay":  "1",
                          "Rationale":  "UAC policy should remain enabled. A pending restart can affect current enforcement.",
                          "Remediation":  "Enable UAC in the approved security policy and complete any required restart.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  1,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-022",
@@ -567,7 +670,14 @@
                          "ExpectedDisplay":  "1, 2 or 5",
                          "Rationale":  "The kit accepts secure-desktop credentials, consent, or consent for non-Windows binaries.",
                          "Remediation":  "Select an accepted administrator prompt policy and retain secure-desktop prompting.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  2,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-023",
@@ -591,7 +701,14 @@
                          "ExpectedDisplay":  "0 (deny elevation requests)",
                          "Rationale":  "This foundation profile expects administrative work to use a separate approved path.",
                          "Remediation":  "Set standard-user elevation requests to automatic denial, or document a tested credential-prompt exception.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  0,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-024",
@@ -615,7 +732,14 @@
                          "ExpectedDisplay":  "1",
                          "Rationale":  "Secure-desktop prompting helps protect the elevation interaction.",
                          "Remediation":  "Enable secure-desktop prompting in the approved UAC policy.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  1,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-025",
@@ -638,7 +762,14 @@
                          "ExpectedDisplay":  "1",
                          "Rationale":  "This legacy setting prevents new LM hash storage; existing credential history needs separate review.",
                          "Remediation":  "Enable the policy against LM hash storage and review credential rotation. This policy is excluded on Server 2025.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/troubleshoot/windows-server/windows-security/prevent-windows-store-lm-hash-password"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/troubleshoot/windows-server/windows-security/prevent-windows-store-lm-hash-password",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  1,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-026",
@@ -661,7 +792,14 @@
                          "ExpectedDisplay":  "5",
                          "Rationale":  "For 2019/2022, this is an explicit legacy-authentication policy check, not an audit of all authentication traffic.",
                          "Remediation":  "Test legacy dependencies, then configure NTLMv2-only responses with LM and NTLM refusal. Prefer Kerberos and assess remaining NTLM use.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/network-security-lan-manager-authentication-level"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/network-security-lan-manager-authentication-level",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  5,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-027",
@@ -685,7 +823,14 @@
                          "ExpectedDisplay":  "0",
                          "Rationale":  "Checks explicit configuration only. A missing value may inherit a secure default but remains Review in this kit.",
                          "Remediation":  "Confirm the effective configuration and supported OS behavior; enforce the approved explicit value when appropriate.",
-                         "SourceUrl":  "https://support.microsoft.com/en-us/security/microsoft-security-advisory-update-to-improve-credentials-protection-and-management-may-13-2014"
+                         "SourceUrl":  "https://support.microsoft.com/en-us/security/microsoft-security-advisory-update-to-improve-credentials-protection-and-management-may-13-2014",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  0,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-028",
@@ -709,7 +854,14 @@
                          "ExpectedDisplay":  "1",
                          "Rationale":  "This checks Windows PowerShell policy, not log delivery, retention, PowerShell 7, or successful recording.",
                          "Remediation":  "Enable script-block logging with protected event handling and validate collection; logs can contain sensitive script data.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowspowershell"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowspowershell",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  1,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-029",
@@ -736,7 +888,14 @@
                          "ExpectedDisplay":  "1 to 900 seconds (kit range)",
                          "Rationale":  "The kit expects an explicit inactivity timeout; this is not a complete RDP-session policy assessment.",
                          "Remediation":  "Set a tested inactivity limit of at most 15 minutes and validate the actual session-lock behavior.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/troubleshoot/windows-server/remote/troubleshoot-unexpected-rds-session-locks-or-disconnections"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/troubleshoot/windows-server/remote/troubleshoot-unexpected-rds-session-locks-or-disconnections",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  900,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-030",
@@ -760,7 +919,14 @@
                          "ExpectedDisplay":  "0 in HKLM",
                          "Rationale":  "This checks the machine policy only. Users can configure their own corresponding value when machine policy permits elevation.",
                          "Remediation":  "Disable the machine elevated-install policy and review user-side policy as part of deployment hardening.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/win32/msi/alwaysinstallelevated"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/windows/win32/msi/alwaysinstallelevated",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  0,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-031",
@@ -784,7 +950,14 @@
                          "ExpectedDisplay":  "1",
                          "Rationale":  "This checks policy precedence, not which audit subcategories are enabled or whether events reach the SIEM.",
                          "Remediation":  "Enable subcategory-policy precedence, then separately validate effective auditpol output, retention and event forwarding.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/troubleshoot/windows-server/windows-security/security-auditing-settings-not-applied-when-deploy-domain-based-policy"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/troubleshoot/windows-server/windows-security/security-auditing-settings-not-applied-when-deploy-domain-based-policy",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  1,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-032",
@@ -808,7 +981,14 @@
                          "ExpectedDisplay":  "0",
                          "Rationale":  "This checks multicast name-resolution policy; DNS and application name-resolution behavior need separate testing.",
                          "Remediation":  "Disable LLMNR through the DNS Client policy after validating DNS and dependent application resolution.",
-                         "SourceUrl":  "https://learn.microsoft.com/en-us/azure/governance/policy/samples/guest-configuration-baseline-windows-server-2025"
+                         "SourceUrl":  "https://learn.microsoft.com/en-us/azure/governance/policy/samples/guest-configuration-baseline-windows-server-2025",
+                         "Hardening":  {
+                                           "Kind":  "Registry",
+                                           "Value":  0,
+                                           "RestartRequired":  true,
+                                           "Impact":  "Changes local policy; domain policy can overwrite it. Review application compatibility and schedule any required restart.",
+                                           "ValueKind":  "DWord"
+                                       }
                      },
                      {
                          "Id":  "WSK-101",

@@ -243,7 +243,7 @@ function Invoke-WskEvaluation {
         if ($Baseline.PSObject.Properties[$key]) { $baselineInfo[$key] = $Baseline.$key }
     }
     return [pscustomobject][ordered]@{
-        SchemaVersion='1.0'; KitVersion='0.2.1'; RunId=$RunId.ToString('N'); StartedAtUtc=$StartedAtUtc; CompletedAtUtc=[datetime]::UtcNow.ToString('o')
+        SchemaVersion='1.0'; KitVersion='0.3.0'; RunId=$RunId.ToString('N'); StartedAtUtc=$StartedAtUtc; CompletedAtUtc=[datetime]::UtcNow.ToString('o')
         Mode=$Mode; ClientName=$ClientName; Context=$Context
         Baseline=[pscustomobject]$baselineInfo
         Summary=[pscustomobject]$summary; Results=$results.ToArray(); Warnings=$warnings.ToArray()
@@ -253,6 +253,13 @@ function Invoke-WskEvaluation {
 function New-WskDemoSnapshot {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Baseline,[ValidateSet('MemberServer','DomainController','StandaloneServer')][string]$Role='MemberServer',[ValidateSet('2019','2022','2025')][string]$Release='2022')
+    # ValidateSet accepts role names without regard to case; applicability uses
+    # the canonical spelling declared by the baseline schema.
+    $Role = switch ($Role) {
+        'MemberServer' { 'MemberServer' }
+        'DomainController' { 'DomainController' }
+        'StandaloneServer' { 'StandaloneServer' }
+    }
     $facts = @{}; $i = 0
     foreach ($c in $Baseline.Controls) {
         if ($c.Assessment -ne 'Automated') { continue }

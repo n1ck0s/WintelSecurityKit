@@ -1,8 +1,8 @@
-# Wintel Security Kit 0.2.1
+# Wintel Security Kit 0.3.0
 
-A portable PowerShell application for read-only, local Windows Server posture assessment. It provides a Windows Forms interface, command line and self-contained HTML/JSON/CSV reports. No external libraries, installers or internet access are required at runtime.
+A portable PowerShell application for Windows Server assessment and explicitly approved hardening. Scan this server, one remote server or a server list; then preview and apply supported changes to one reviewed server at a time. It provides a Windows Forms interface, command line and self-contained HTML/JSON/CSV reports. No external libraries or installers are required. Remote operations use your existing WinRM configuration.
 
-**See what a scan produces:** [Sample findings and output guide](Samples/Demo/README.md) · [Console transcript](Samples/Demo/CONSOLE.txt) · [CSV](Samples/Demo/SecurityAssessment.csv) · [JSON](Samples/Demo/SecurityAssessment.json). To try the interactive report, extract [the portable kit](Dist/WintelSecurityKit-0.2.1.zip) and open `Samples\Demo\SecurityAssessment.html` in your browser.
+**See what a scan produces:** [Sample findings and output guide](Samples/Demo/README.md) · [Console transcript](Samples/Demo/CONSOLE.txt) · [CSV](Samples/Demo/SecurityAssessment.csv) · [JSON](Samples/Demo/SecurityAssessment.json). To try the interactive report, extract [the portable kit](Dist/WintelSecurityKit-0.3.0.zip) and open `Samples\Demo\SecurityAssessment.html` in your browser.
 
 | Synthetic Server 2022 member server | Pass | Fail | Review | Error | Excepted | Not applicable |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -14,14 +14,31 @@ The bundled foundation profile includes **32 automated checks and 8 manual evide
 
 For a comparison with published Microsoft values, select `Baselines\microsoft-windows-server-subset.v1.json` in the GUI's **Baseline JSON** field or pass its path to the CLI. This profile checks selected settings from Microsoft's Azure compute security baseline. The [mapping notes](Docs/MICROSOFT-SUBSET.md) identify the source and scope of each setting.
 
+## Changes in 0.3.0
+
+- Scan one or many servers over WinRM, with optional credentials and HTTPS, individual reports and a combined result index. [Remote scanning guide](Docs/REMOTE-ASSESSMENT.md)
+- Preview and apply selected registry, firewall, SMB and local-account policy changes. Explicit mappings, machine/baseline binding, pre-change backups, drift checks and post-change verification keep the workflow reviewable. [Hardening guide](Docs/HARDENING.md)
+- Import optional hardening actions alongside CIS audit mappings. Recommendations without a supported action remain manual.
+- Foundation profile 1.1.0 adds 28 optional hardening actions for the kit's original policy. Its assessment thresholds are unchanged; exceptions tied to foundation 1.0.0 require review and reapproval.
+
+The bundled foundation policy is not CIS. CIS hardening requires your authorised benchmark and reviewed mappings. Hardening is single-server per approval; batch scans remain read-only. Live-server and authorised CIS-export validation remain outstanding.
+
+## Reliability fixes included from 0.2.2
+
+- Demo role arguments accept any letter case and retain the correct control applicability. For example, `-DemoRole memberserver` now produces the same results as `-DemoRole MemberServer`.
+- CIS import role arguments accept any letter case while generated baselines and mapping validation retain canonical role names.
+- HTML and CSV reports preserve empty and single-item evidence arrays as `[]` and `["value"]`, matching the typed JSON evidence.
+
+These fixes have regression coverage in the offline PowerShell 5.1 suites. Live-server and authorised CIS-export validation remain outstanding.
+
 ## Start here
 
 For **CIS Level 1 and Level 2**, import your authorised Windows Server XCCDF file once per release and role. Choose either generated JSON in the GUI's **Baseline JSON** field or use it with `-BaselinePath`. A selected recommendation appears as **Review** until you supply a reviewed automation mapping. [CIS import walkthrough](Docs/CIS-IMPORT.md)
 
 1. Extract the complete kit folder to a local directory on the target server.
-2. Review the source and baseline through your normal software approval process. The package is source code and is not Authenticode-signed; use your organisation's trusted signing and script execution policy.
+2. Review the source and baseline through your normal software approval process. The development package is not Authenticode-signed; use your organisation's trusted signing and script execution policy. [Sign a release to avoid repeated unblocking](Docs/SIGNING.md)
 3. Open **64-bit Windows PowerShell 5.1**, as administrator for fuller evidence collection, and change to the extracted folder.
-4. Run `Start-WintelSecurityGui.ps1` or `Launch-GUI.cmd`. Choose **Load sample**, then **Open HTML report** for the bundled synthetic example. Choose **Run assessment** for a live scan on the supported server where the GUI is running.
+4. Run `Start-WintelSecurityGui.ps1` or `Launch-GUI.cmd`. Choose **Load sample**, then **Open HTML report** for the bundled synthetic example. Choose local or remote targets and **Run assessment** for a live scan. Use **Preview hardening** to review supported changes, then select controls and explicitly confirm Apply.
 
 ```powershell
 .\Start-WintelSecurityGui.ps1
@@ -31,6 +48,12 @@ For **CIS Level 1 and Level 2**, import your authorised Windows Server XCCDF fil
 
 # Assess the server on which this command is running.
 .\Invoke-WintelSecurityAssessment.ps1 -ClientName 'Client / site' -OutputDirectory 'D:\SecurityReports'
+
+# Scan one or several remote servers; prompt for credentials only when requested.
+.\Invoke-WintelSecurityAssessment.ps1 -ComputerName 'SERVER01','SERVER02' -PromptForCredential -ClientName 'Client / site'
+
+# Preview local hardening; no settings are changed by this command.
+.\Invoke-WintelSecurityHardening.ps1 -ClientName 'Client / site'
 
 # Compare local evidence against the included Microsoft baseline subset.
 .\Invoke-WintelSecurityAssessment.ps1 -BaselinePath '.\Baselines\microsoft-windows-server-subset.v1.json'
@@ -51,9 +74,9 @@ The launcher does not elevate itself or bypass execution policy. If Windows bloc
 | Roles | Member server, standalone server, domain controller |
 | Runtime | 64-bit Windows PowerShell 5.1; PowerShell 7 is not a supported live collector host |
 | Interface | Windows Forms on Desktop Experience; CLI on Server Core |
-| Dependencies | Built-in .NET and Windows tools; no downloads or external network calls |
+| Dependencies | Built-in .NET and Windows tools; no runtime downloads; WinRM for remote operations |
 | Access | Elevated local session recommended; restricted access becomes Review/Error |
-| Scope | Local server only; remote orchestration is outside this version |
+| Scope | Local assessment; one/many remote assessments; one-server hardening per reviewed plan |
 
 Optional components such as Defender and BitLocker may be absent. Missing providers/settings are not inferred to be secure. Approved alternative protection needs separate evidence and customer interpretation.
 
@@ -110,7 +133,9 @@ Read the JSON summary for full detail. The foundation profile intentionally incl
 
 ## Data handling
 
-Collection reads configuration only. It does not remediate, alter GPO/registry/firewall, enable services, install modules, upload reports or probe remote systems. `secedit /export /mergedpolicy` creates a temporary local-account policy export and log, then removes its owned directory. Reports, test artifacts and package artifacts are other deliberate file writes. Interrupted processes may leave `WintelSecurityKit-<guid>` directories in the session temp folder; treat them as configuration evidence and remove through normal housekeeping.
+Assessment reads configuration only. Hardening is a separate explicitly approved action that can change the mapped registry, firewall, SMB and local-account policy settings. It records backups and results and never automatically restarts the server. Remote operations stage the required files and return reports through the selected WinRM session. No credentials are saved in target files or reports. See [hardening](Docs/HARDENING.md) and [remote scanning](Docs/REMOTE-ASSESSMENT.md) for the workflow and recovery limits.
+
+Assessment `secedit /export /mergedpolicy` creates a temporary local-account policy export and log, then removes its owned directory. Reports, hardening backups, remote staging, test artifacts and package artifacts are deliberate file writes. Interrupted operations may leave owned temporary directories; treat them as configuration evidence and use normal housekeeping. Keep hardening backups until the change has been validated and retention requirements are met.
 
 Reports contain host identity and security configuration. Use an access-controlled customer location and your normal retention process. The kit does not collect credentials or BitLocker recovery keys. Remediation text requires normal change review and compatibility testing.
 
@@ -127,11 +152,13 @@ For formal CIS work, obtain the exact licensed benchmark/version for each role a
 .\Tests\Test-Collectors.ps1
 .\Tests\Test-Gui.ps1
 .\Tests\Test-XccdfImport.ps1
+.\Tests\Test-Hardening.ps1
+.\Tests\Test-Remote.ps1
 .\Build-Kit.ps1
 ```
 
-Tests use synthetic evidence and mocks, not a live host assessment. Coverage includes schema rejection, typed evaluation, role applicability, exceptions, missing evidence, collectors, report escaping and GUI/process behavior.
+Tests use synthetic evidence and mocks, not a live host assessment or live hardening. Coverage includes schema rejection, typed evaluation, role applicability, exceptions, missing evidence, collectors, report escaping, GUI/process behavior, hardening approval/backup/verification and remote orchestration failure handling.
 
-Build-Kit creates `Dist\WintelSecurityKit-0.2.1.zip`, its SHA-256 sidecar and `SHA256SUMS.txt`. It excludes customer XCCDF files, imported baselines, live reports and test output.
+Build-Kit creates `Dist\WintelSecurityKit-0.3.0.zip`, its SHA-256 sidecar and `SHA256SUMS.txt`. It excludes customer XCCDF files, imported baselines, live reports, backups and test output.
 
 **Validation boundary:** PowerShell 5.1 synthetic and mocked tests have run on a Windows workstation. Live pilot validation remains necessary on representative Server 2019/2022/2025 member servers and domain controllers, including Server Core. Follow [PILOT-ACCEPTANCE.md](Docs/PILOT-ACCEPTANCE.md).

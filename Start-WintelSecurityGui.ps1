@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-Portable local assessment launcher. Use Invoke-WintelSecurityAssessment.ps1 on Server Core.
+Portable assessment and hardening launcher. Use the CLI entry points on Server Core.
 #>
 [CmdletBinding()]
 param()
@@ -41,11 +41,19 @@ $script:retryCommand = '.\Invoke-WintelSecurityAssessment.ps1'
 $script:lastHtmlPath = $null
 $script:activeOutput = $null
 $script:startedAt = $null
+$script:operation = 'Assess'
+$script:isRemoteOperation = $false
+$script:hardeningPlan = $null
+$script:hardeningPlanPath = $null
+$script:planInputs = $null
+$script:planFileHash = $null
+$script:requestFiles = @()
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Wintel Security Kit'
-$form.Size = New-Object Drawing.Size(1020, 800)
-$form.MinimumSize = New-Object Drawing.Size(900, 740)
+$workingArea = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$form.Size = New-Object Drawing.Size([Math]::Min(1100, $workingArea.Width), [Math]::Min(960, $workingArea.Height))
+$form.MinimumSize = New-Object Drawing.Size([Math]::Min(900, $workingArea.Width), [Math]::Min(680, $workingArea.Height))
 $form.StartPosition = 'CenterScreen'
 $form.Font = New-Object Drawing.Font('Segoe UI', 10)
 $form.BackColor = [Drawing.Color]::FromArgb(242, 246, 249)
@@ -61,17 +69,19 @@ $subtitle.Location = New-Object Drawing.Point(26, 65); $subtitle.Size = New-Obje
 $header.Controls.AddRange(@($title, $subtitle)); $form.Controls.Add($header)
 
 $body = New-Object Windows.Forms.TableLayoutPanel
-$body.Dock = 'Fill'; $body.Padding = New-Object Windows.Forms.Padding(24, 16, 24, 16); $body.ColumnCount = 3; $body.RowCount = 9
+$body.Dock = 'Fill'; $body.Padding = New-Object Windows.Forms.Padding(24, 12, 24, 12); $body.ColumnCount = 3; $body.RowCount = 12
+$body.AutoScroll = $true
+$body.AutoScrollMinSize = New-Object Drawing.Size(0, 740)
 [void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle([Windows.Forms.SizeType]::Absolute, 140)))
 [void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle([Windows.Forms.SizeType]::Percent, 100)))
 [void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle([Windows.Forms.SizeType]::Absolute, 100)))
-foreach ($height in @(57, 44, 44, 44, 44, 46, 40)) { [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Absolute, $height))) }
+foreach ($height in @(48, 38, 58, 38, 38, 38, 38, 82, 38, 0)) { [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Absolute, $height))) }
 [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Percent, 100)))
-[void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Absolute, 32)))
+[void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Absolute, 46)))
 $form.Controls.Add($body); $body.BringToFront()
 
 $scope = New-Object Windows.Forms.Label
-$scope.Text = 'Read-only local assessment. Missing evidence requires review. Each profile covers a subset of Windows Server controls.' + [Environment]::NewLine + 'Run assessment checks this server. Load sample opens the bundled example for review.'
+$scope.Text = 'Assess this server or a list of remote servers. Preview hardening for one server, then select the changes to apply.' + [Environment]::NewLine + 'Scans and previews read configuration. Apply changes writes only the reviewed, selected settings.'
 $scope.Dock = 'Fill'; $scope.ForeColor = [Drawing.Color]::FromArgb(60, 83, 100)
 $body.Controls.Add($scope, 0, 0); $body.SetColumnSpan($scope, 3)
 
@@ -84,11 +94,28 @@ function Add-WskField {
     $body.Controls.Add($labelControl, 0, $Row); $body.Controls.Add($textControl, 1, $Row)
     return $textControl
 }
-$clientField = Add-WskField -Label 'Client / site' -Row 1 -Text ''
-$baselineField = Add-WskField -Label 'Baseline JSON' -Row 2 -Text ''
+$targetLabel = New-Object Windows.Forms.Label
+$targetLabel.Text = 'Target'; $targetLabel.Dock = 'Fill'; $targetLabel.TextAlign = 'MiddleLeft'
+$body.Controls.Add($targetLabel, 0, 1)
+$targetOptions = New-Object Windows.Forms.FlowLayoutPanel
+$targetOptions.Dock = 'Fill'; $targetOptions.WrapContents = $false
+$targetMode = New-Object Windows.Forms.ComboBox
+$targetMode.DropDownStyle = 'DropDownList'; $targetMode.Width = 190
+[void]$targetMode.Items.AddRange([object[]]@('This server', 'Remote servers')); $targetMode.SelectedIndex = 0
+$credentialCheck = New-Object Windows.Forms.CheckBox
+$credentialCheck.Text = 'Prompt for credentials'; $credentialCheck.AutoSize = $true; $credentialCheck.Margin = New-Object Windows.Forms.Padding(12, 6, 3, 3)
+$sslCheck = New-Object Windows.Forms.CheckBox
+$sslCheck.Text = 'WinRM HTTPS'; $sslCheck.AutoSize = $true; $sslCheck.Margin = New-Object Windows.Forms.Padding(12, 6, 3, 3)
+$targetOptions.Controls.AddRange(@($targetMode, $credentialCheck, $sslCheck))
+$body.Controls.Add($targetOptions, 1, 1); $body.SetColumnSpan($targetOptions, 2)
+$targetsField = Add-WskField -Label 'Remote servers' -Row 2 -Text ''
+$targetsField.Multiline = $true; $targetsField.ScrollBars = 'Vertical'; $targetsField.Height = 48
+$targetsField.AccessibleDescription = 'Enter one server per line, or separate names with commas or semicolons. Hardening requires one server.'
+$clientField = Add-WskField -Label 'Client / site' -Row 3 -Text ''
+$baselineField = Add-WskField -Label 'Baseline JSON' -Row 4 -Text ''
 $baselineField.AccessibleDescription = 'Leave blank to use the bundled baseline.'
-$exceptionField = Add-WskField -Label 'Exceptions JSON' -Row 3 -Text ''
-$outputField = Add-WskField -Label 'Reports folder' -Row 4 -Text (Join-Path $script:kitRoot 'Reports')
+$exceptionField = Add-WskField -Label 'Exceptions JSON' -Row 5 -Text ''
+$outputField = Add-WskField -Label 'Reports folder' -Row 6 -Text (Join-Path $script:kitRoot 'Reports')
 
 $baselineButton = New-Object Windows.Forms.Button
 $baselineButton.Text = 'Browse...'; $baselineButton.Dock = 'Fill'; $baselineButton.Margin = New-Object Windows.Forms.Padding(3, 5, 0, 5)
@@ -96,24 +123,24 @@ $baselineButton.Add_Click({
     $dialog = New-Object Windows.Forms.OpenFileDialog
     try { $dialog.Filter = 'JSON baseline (*.json)|*.json'; $dialog.InitialDirectory = Join-Path $script:kitRoot 'Baselines'; if ($dialog.ShowDialog($form) -eq 'OK') { $baselineField.Text = $dialog.FileName } } finally { $dialog.Dispose() }
 })
-$body.Controls.Add($baselineButton, 2, 2)
+$body.Controls.Add($baselineButton, 2, 4)
 $exceptionButton = New-Object Windows.Forms.Button
 $exceptionButton.Text = 'Browse...'; $exceptionButton.Dock = 'Fill'; $exceptionButton.Margin = New-Object Windows.Forms.Padding(3, 5, 0, 5)
 $exceptionButton.Add_Click({
     $dialog = New-Object Windows.Forms.OpenFileDialog
     try { $dialog.Filter = 'JSON exceptions (*.json)|*.json'; $dialog.InitialDirectory = Join-Path $script:kitRoot 'Samples'; if ($dialog.ShowDialog($form) -eq 'OK') { $exceptionField.Text = $dialog.FileName } } finally { $dialog.Dispose() }
 })
-$body.Controls.Add($exceptionButton, 2, 3)
+$body.Controls.Add($exceptionButton, 2, 5)
 $outputButton = New-Object Windows.Forms.Button
 $outputButton.Text = 'Browse...'; $outputButton.Dock = 'Fill'; $outputButton.Margin = New-Object Windows.Forms.Padding(3, 5, 0, 5)
 $outputButton.Add_Click({
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
     try { $dialog.Description = 'Choose the parent folder for assessment reports'; if (Test-Path -LiteralPath $outputField.Text -PathType Container) { $dialog.SelectedPath = $outputField.Text }; if ($dialog.ShowDialog($form) -eq 'OK') { $outputField.Text = $dialog.SelectedPath } } finally { $dialog.Dispose() }
 })
-$body.Controls.Add($outputButton, 2, 4)
+$body.Controls.Add($outputButton, 2, 6)
 
 $buttons = New-Object Windows.Forms.FlowLayoutPanel
-$buttons.Dock = 'Fill'; $buttons.WrapContents = $false
+$buttons.Dock = 'Fill'; $buttons.WrapContents = $true
 $runButton = New-Object Windows.Forms.Button
 $runButton.Text = 'Run assessment'; $runButton.Size = New-Object Drawing.Size(160, 36)
 $runButton.BackColor = [Drawing.Color]::FromArgb(8, 127, 131); $runButton.ForeColor = [Drawing.Color]::White; $runButton.FlatStyle = 'Flat'
@@ -121,27 +148,123 @@ $sampleButton = New-Object Windows.Forms.Button
 $sampleButton.Text = 'Load sample'; $sampleButton.Size = New-Object Drawing.Size(130, 36)
 $openButton = New-Object Windows.Forms.Button
 $openButton.Text = 'Open HTML report'; $openButton.Size = New-Object Drawing.Size(160, 36); $openButton.Enabled = $false
-$buttons.Controls.AddRange(@($runButton, $sampleButton, $openButton)); $body.Controls.Add($buttons, 0, 5); $body.SetColumnSpan($buttons, 3)
+$previewButton = New-Object Windows.Forms.Button
+$previewButton.Text = 'Preview hardening'; $previewButton.Size = New-Object Drawing.Size(165, 36)
+$applyButton = New-Object Windows.Forms.Button
+$applyButton.Text = 'Apply selected changes'; $applyButton.Size = New-Object Drawing.Size(190, 36); $applyButton.Enabled = $false
+$buttons.Controls.AddRange(@($runButton, $sampleButton, $openButton, $previewButton, $applyButton)); $body.Controls.Add($buttons, 0, 7); $body.SetColumnSpan($buttons, 3)
 $statusLabel = New-Object Windows.Forms.Label
 $statusLabel.Text = 'Ready. Leave the baseline field blank to use the bundled settings.'; $statusLabel.Dock = 'Fill'; $statusLabel.TextAlign = 'MiddleLeft'; $statusLabel.ForeColor = [Drawing.Color]::FromArgb(16, 43, 70)
-$body.Controls.Add($statusLabel, 0, 6); $body.SetColumnSpan($statusLabel, 3)
+$body.Controls.Add($statusLabel, 0, 8); $body.SetColumnSpan($statusLabel, 3)
+$planGrid = New-Object Windows.Forms.DataGridView
+$planGrid.Dock = 'Fill'; $planGrid.Visible = $false; $planGrid.AllowUserToAddRows = $false; $planGrid.AllowUserToDeleteRows = $false
+$planGrid.RowHeadersVisible = $false; $planGrid.AutoSizeColumnsMode = 'Fill'; $planGrid.SelectionMode = 'FullRowSelect'; $planGrid.MultiSelect = $false
+$planGrid.BackgroundColor = [Drawing.Color]::White; $planGrid.AutoGenerateColumns = $false
+$selectionColumn = New-Object Windows.Forms.DataGridViewCheckBoxColumn
+$selectionColumn.Name = 'Selected'; $selectionColumn.HeaderText = 'Apply'; $selectionColumn.FillWeight = 35
+[void]$planGrid.Columns.Add($selectionColumn)
+foreach ($columnSpec in @(@('ControlId','Control',95),@('Title','Setting',160),@('Status','Status',75),@('Current','Current',100),@('Proposed','Proposed',100))) {
+    $column = New-Object Windows.Forms.DataGridViewTextBoxColumn
+    $column.Name = $columnSpec[0]; $column.HeaderText = $columnSpec[1]; $column.FillWeight = $columnSpec[2]; $column.ReadOnly = $true
+    [void]$planGrid.Columns.Add($column)
+}
+$body.Controls.Add($planGrid, 0, 9); $body.SetColumnSpan($planGrid, 3)
 $logBox = New-Object Windows.Forms.TextBox
 $logBox.Multiline = $true; $logBox.ReadOnly = $true; $logBox.ScrollBars = 'Both'; $logBox.WordWrap = $false; $logBox.Dock = 'Fill'; $logBox.BackColor = [Drawing.Color]::White; $logBox.Font = New-Object Drawing.Font('Consolas', 9)
 $logBox.Text = 'The command-line entry point supports Server Core and scripted execution.' + [Environment]::NewLine + 'Invoke-WintelSecurityAssessment.ps1 -Demo -OutputDirectory .\Reports' + [Environment]::NewLine + [Environment]::NewLine + 'This launcher respects the existing PowerShell execution policy. No modules are downloaded.'
-$body.Controls.Add($logBox, 0, 7); $body.SetColumnSpan($logBox, 3)
+$body.Controls.Add($logBox, 0, 10); $body.SetColumnSpan($logBox, 3)
 $footnote = New-Object Windows.Forms.Label
-$footnote.Text = 'Outputs: self-contained HTML, JSON and CSV. Reports may contain sensitive system configuration.'; $footnote.Dock = 'Fill'; $footnote.TextAlign = 'MiddleLeft'; $footnote.Font = New-Object Drawing.Font('Segoe UI', 9); $footnote.ForeColor = [Drawing.Color]::FromArgb(91, 110, 124)
-$body.Controls.Add($footnote, 0, 8); $body.SetColumnSpan($footnote, 3)
+$footnote.Text = 'Outputs: self-contained HTML, JSON and CSV. Reports may contain sensitive system configuration.' + [Environment]::NewLine + 'Coded by Nick Pylarinos'; $footnote.Dock = 'Fill'; $footnote.TextAlign = 'MiddleLeft'; $footnote.Font = New-Object Drawing.Font('Segoe UI', 9); $footnote.ForeColor = [Drawing.Color]::FromArgb(91, 110, 124)
+$body.Controls.Add($footnote, 0, 11); $body.SetColumnSpan($footnote, 3)
 
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 300
+function Get-WskInputSnapshot {
+    return ([ordered]@{ Target=$targetMode.SelectedIndex; Servers=$targetsField.Text; Client=$clientField.Text; Baseline=$baselineField.Text; Exceptions=$exceptionField.Text; Output=$outputField.Text; Credential=$credentialCheck.Checked; UseSSL=$sslCheck.Checked } | ConvertTo-Json -Compress)
+}
+function Get-WskSelectedControlIds {
+    foreach ($row in $planGrid.Rows) {
+        if ($row.Cells['Selected'].Value -eq $true -and $null -ne $row.Tag -and $row.Tag.Status -ceq 'Ready') { [string]$row.Tag.ControlId }
+    }
+}
+function Update-WskApplyState {
+    $applyButton.Enabled = ($null -eq $script:scanProcess -and $null -ne $script:hardeningPlan -and
+        $script:planInputs -ceq (Get-WskInputSnapshot) -and @(Get-WskSelectedControlIds).Count -gt 0)
+}
+function Invalidate-WskHardeningPlan {
+    $hadPlan = $null -ne $script:hardeningPlan
+    $script:hardeningPlan = $null; $script:hardeningPlanPath = $null; $script:planInputs = $null; $script:planFileHash = $null
+    $planGrid.Rows.Clear(); $planGrid.Visible = $false; $body.RowStyles[9].Height = 0
+    $applyButton.Enabled = $false
+    if ($hadPlan) {
+        $script:lastHtmlPath = $null; $openButton.Enabled = $false
+        $statusLabel.Text = 'Inputs changed. Preview hardening again before applying changes.'
+    }
+}
+function Update-WskTargetState {
+    $remote = $targetMode.SelectedIndex -eq 1
+    $idle = $null -eq $script:scanProcess
+    $targetsField.Enabled = $remote -and $idle
+    $credentialCheck.Enabled = $remote -and $idle
+    $sslCheck.Enabled = $remote -and $idle
+}
+function Get-WskGuiTargets {
+    $targets = @($targetsField.Text -split '[,;\r\n]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($targets.Count -eq 0) { throw 'Enter at least one remote server name.' }
+    return $targets
+}
+function New-WskRequestFile {
+    param([Parameter(Mandatory)][string[]]$Lines, [Parameter(Mandatory)][string]$Kind)
+    $path = Join-Path ([IO.Path]::GetTempPath()) ('WintelSecurityKit-Gui-' + [guid]::NewGuid().ToString('N') + '-' + $Kind + '.txt')
+    [IO.File]::WriteAllLines($path, $Lines, (New-Object Text.UTF8Encoding($false)))
+    $script:requestFiles += $path
+    return $path
+}
+function Remove-WskRequestFiles {
+    foreach ($path in $script:requestFiles) {
+        try { [IO.File]::Delete($path) } catch { $logBox.AppendText([Environment]::NewLine + "Could not remove request file: $path") }
+    }
+    $script:requestFiles = @()
+}
+function ConvertTo-WskPlanText {
+    param([AllowNull()]$Value)
+    if ($null -eq $Value) { return '(not available)' }
+    if ($Value -is [string]) { return $Value }
+    return (ConvertTo-Json -InputObject $Value -Depth 12 -Compress)
+}
+function Show-WskHardeningPlan {
+    param([Parameter(Mandatory)]$Plan, [Parameter(Mandatory)][string]$Path)
+    if ($Plan.SchemaVersion -cne '1.0' -or $Plan.Actions -isnot [array] -or [string]::IsNullOrWhiteSpace($Plan.Context.ComputerName)) { throw 'The hardening plan is invalid.' }
+    $planGuid = [guid]::Empty
+    if (-not [guid]::TryParse([string]$Plan.PlanId, [ref]$planGuid) -or $planGuid -eq [guid]::Empty) { throw 'The hardening plan identity is invalid.' }
+    $planGrid.Rows.Clear()
+    foreach ($action in $Plan.Actions) {
+        $index = $planGrid.Rows.Add($false, [string]$action.ControlId, [string]$action.Title, [string]$action.Status,
+            (ConvertTo-WskPlanText $action.Current), (ConvertTo-WskPlanText $action.Proposed))
+        $row = $planGrid.Rows[$index]; $row.Tag = $action
+        $row.Cells['Selected'].ReadOnly = $action.Status -cne 'Ready'
+        $row.Cells['Title'].ToolTipText = [string]$action.Reason + [Environment]::NewLine + [string]$action.Impact
+        if ($action.Status -cne 'Ready') { $row.DefaultCellStyle.ForeColor = [Drawing.Color]::DimGray }
+    }
+    $script:hardeningPlan = $Plan; $script:hardeningPlanPath = $Path
+    $script:planInputs = Get-WskInputSnapshot
+    $script:planFileHash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash
+    $planGrid.Visible = $true; $body.RowStyles[9].Height = 180
+    $ready = @($Plan.Actions | Where-Object { $_.Status -ceq 'Ready' }).Count
+    $statusLabel.Text = "Preview complete for $($Plan.Context.ComputerName). $ready changes available; select individual changes to apply."
+    $logBox.AppendText([Environment]::NewLine + 'No settings were changed. Review current values, proposed values and impacts before selecting changes.' + [Environment]::NewLine + "Plan: $Path")
+    Update-WskApplyState
+}
 function Set-WskRunningState {
     param([bool]$Running)
-    foreach ($control in @($runButton, $sampleButton, $clientField, $baselineField, $exceptionField, $outputField, $baselineButton, $exceptionButton, $outputButton)) { $control.Enabled = -not $Running }
+    foreach ($control in @($runButton, $sampleButton, $previewButton, $clientField, $baselineField, $exceptionField, $outputField, $baselineButton, $exceptionButton, $outputButton, $targetMode, $planGrid)) { $control.Enabled = -not $Running }
     $openButton.Enabled = (-not $Running -and -not [string]::IsNullOrWhiteSpace($script:lastHtmlPath))
+    Update-WskTargetState
+    Update-WskApplyState
 }
 function Show-WskBundledSample {
     if ($null -ne $script:scanProcess) { return }
+    Invalidate-WskHardeningPlan
     $script:lastHtmlPath = $null
     try {
         $sampleDirectory = Join-Path $script:kitRoot 'Samples\Demo'
@@ -167,22 +290,87 @@ function Start-WskConsoleProcess {
 }
 
 function Start-WskAssessment {
+    Start-WskGuiOperation -Operation Assess
+}
+function Start-WskHardeningPreview {
+    Start-WskGuiOperation -Operation Preview
+}
+function Confirm-WskHardeningApply {
+    param($Plan, [string[]]$ControlIds)
+    $details = foreach ($action in $Plan.Actions | Where-Object { $_.ControlId -cin $ControlIds }) {
+        "$($action.ControlId): $($action.Title)" + [Environment]::NewLine +
+        '  Proposed: ' + (ConvertTo-WskPlanText $action.Proposed) + [Environment]::NewLine +
+        "  Impact: $($action.Impact) | Restart required: $($action.RestartRequired)"
+    }
+    $message = "Apply $($ControlIds.Count) selected changes to $($Plan.Context.ComputerName)?" + [Environment]::NewLine +
+        'This writes server configuration. Some changes can affect compatibility or require a restart.' + [Environment]::NewLine + [Environment]::NewLine +
+        ($details -join ([Environment]::NewLine + [Environment]::NewLine))
+    return ([Windows.Forms.MessageBox]::Show($form, $message, 'Confirm selected hardening changes', 'YesNo', 'Warning', 'Button2') -eq 'Yes')
+}
+function Start-WskHardeningApply {
+    if ($null -ne $script:scanProcess) { return }
+    try {
+        [void]$planGrid.EndEdit()
+        $selected = @(Get-WskSelectedControlIds)
+        if ($null -eq $script:hardeningPlan -or $script:planInputs -cne (Get-WskInputSnapshot)) { throw 'Preview hardening again with the current inputs before applying changes.' }
+        if ($selected.Count -eq 0) { throw 'Select at least one Ready change from the preview.' }
+        if (-not (Test-Path -LiteralPath $script:hardeningPlanPath -PathType Leaf)) { throw 'The preview plan is missing. Preview hardening again.' }
+        if ((Get-FileHash -LiteralPath $script:hardeningPlanPath -Algorithm SHA256 -ErrorAction Stop).Hash -cne $script:planFileHash) {
+            Invalidate-WskHardeningPlan
+            throw 'The plan file changed after preview. Preview hardening again before applying changes.'
+        }
+        if (-not (Confirm-WskHardeningApply -Plan $script:hardeningPlan -ControlIds $selected)) { return }
+        Start-WskGuiOperation -Operation Apply -ControlIds $selected
+    } catch {
+        $statusLabel.Text = 'Unable to apply changes.'
+        $logBox.AppendText([Environment]::NewLine + $_.Exception.Message)
+    }
+}
+function Start-WskGuiOperation {
+    param([ValidateSet('Assess','Preview','Apply')][string]$Operation, [string[]]$ControlIds = @())
     if ($null -ne $script:scanProcess) { return }
     $script:lastHtmlPath = $null
     $openButton.Enabled = $false
     try {
         if ([string]::IsNullOrWhiteSpace($outputField.Text)) { throw 'Choose a reports folder.' }
-        $entryPoint = Join-Path $script:kitRoot 'Invoke-WintelSecurityAssessment.ps1'
+        $script:isRemoteOperation = $targetMode.SelectedIndex -eq 1
+        $targets = @()
+        if ($script:isRemoteOperation) {
+            $targets = @(Get-WskGuiTargets)
+            if ($Operation -ne 'Assess' -and $targets.Count -ne 1) { throw 'Hardening preview and apply require exactly one remote server.' }
+        }
+        $entryName = 'Invoke-WintelSecurityAssessment.ps1'
+        if ($script:isRemoteOperation) { $entryName = 'Invoke-WintelSecurityRemote.ps1' }
+        elseif ($Operation -ne 'Assess') { $entryName = 'Invoke-WintelSecurityHardening.ps1' }
+        $entryPoint = Join-Path $script:kitRoot $entryName
         if (-not (Test-Path -LiteralPath $entryPoint -PathType Leaf)) { throw "Command-line entry point not found: $entryPoint" }
-        foreach ($field in @($baselineField, $exceptionField)) {
+        $inputFields = @($baselineField, $exceptionField)
+        foreach ($field in $inputFields) {
             if (-not [string]::IsNullOrWhiteSpace($field.Text) -and -not (Test-Path -LiteralPath $field.Text -PathType Leaf)) { throw "File not found: $($field.Text)" }
         }
+        if ($Operation -eq 'Apply' -and ($null -eq $script:hardeningPlan -or $ControlIds.Count -eq 0 -or $script:planInputs -cne (Get-WskInputSnapshot))) { throw 'A current preview and selected changes are required.' }
+        if ($Operation -ne 'Apply') { Invalidate-WskHardeningPlan }
         $script:activeOutput = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($outputField.Text)
         $script:runId = [guid]::NewGuid()
+        $script:operation = $Operation
         $options = [ordered]@{ OutputDirectory = $script:activeOutput }
+        $switches = @()
         if (-not [string]::IsNullOrWhiteSpace($baselineField.Text)) { $options.BaselinePath = (Resolve-Path -LiteralPath $baselineField.Text).ProviderPath }
         if (-not [string]::IsNullOrWhiteSpace($exceptionField.Text)) { $options.ExceptionsPath = (Resolve-Path -LiteralPath $exceptionField.Text).ProviderPath }
         if (-not [string]::IsNullOrWhiteSpace($clientField.Text)) { $options.ClientName = $clientField.Text }
+        if ($script:isRemoteOperation) {
+            $options.ComputerListPath = New-WskRequestFile -Lines $targets -Kind 'targets'
+            $options.Operation = $Operation
+            if ($credentialCheck.Checked) { $switches += '-PromptForCredential' }
+            if ($sslCheck.Checked) { $switches += '-UseSSL' }
+        }
+        if ($Operation -eq 'Apply') {
+            $options.PlanPath = $script:hardeningPlanPath
+            $options.ControlListPath = New-WskRequestFile -Lines $ControlIds -Kind 'controls'
+            $script:expectedPlanId = [string]$script:hardeningPlan.PlanId
+            if (-not $script:isRemoteOperation) { $switches += '-Apply' }
+            $switches += '-Approved'
+        }
         $arguments = @('-NoLogo', '-NoProfile', '-File', $entryPoint, '-RunId', $script:runId.ToString('D'))
         $script:retryCommand = "& '" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($entryPoint) + "'"
         foreach ($option in $options.GetEnumerator()) {
@@ -190,6 +378,8 @@ function Start-WskAssessment {
             $literal = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent([string]$option.Value)
             $script:retryCommand += " -$($option.Key) '$literal'"
         }
+        $arguments += $switches
+        foreach ($switch in $switches) { $script:retryCommand += " $switch" }
         $info = New-Object Diagnostics.ProcessStartInfo
         $info.FileName = Join-Path $PSHOME 'powershell.exe'
         $info.Arguments = (@($arguments | ForEach-Object { ConvertTo-WskProcessArgument $_ }) -join ' ')
@@ -200,13 +390,16 @@ function Start-WskAssessment {
         $info.WindowStyle = [Diagnostics.ProcessWindowStyle]::Normal
         $script:startedAt = [DateTime]::UtcNow
         $script:scanProcess = Start-WskConsoleProcess -StartInfo $info
-        $logBox.Text = 'The assessment runs in the Windows PowerShell console. Review and answer any prompts there.' + [Environment]::NewLine + 'Reports folder: ' + $script:activeOutput
+        if ($Operation -eq 'Apply') { $script:hardeningPlan = $null; $script:hardeningPlanPath = $null; $script:planInputs = $null; $script:planFileHash = $null }
+        $logBox.Text = "$Operation runs in the Windows PowerShell console. Review and answer any prompts there." + [Environment]::NewLine + 'Reports folder: ' + $script:activeOutput
+        if ($script:isRemoteOperation) { $logBox.AppendText([Environment]::NewLine + 'Remote servers: ' + ($targets -join ', ')) }
         Set-WskRunningState $true
         $timer.Start()
     } catch {
         if ($null -ne $script:scanProcess) { $script:scanProcess.Dispose(); $script:scanProcess = $null }
-        $statusLabel.Text = 'Unable to start the assessment.'
+        $statusLabel.Text = "Unable to start $Operation."
         $logBox.AppendText([Environment]::NewLine + $_.Exception.Message)
+        Remove-WskRequestFiles
         Set-WskRunningState $false
     }
 }
@@ -237,12 +430,15 @@ function Write-WskStartupDiagnostics {
 
 function Complete-WskAssessment {
     param([int]$ExitCode)
+    if ($script:operation -ne 'Assess' -or $script:isRemoteOperation) { Complete-WskGuiOperation -ExitCode $ExitCode; return }
     $script:lastHtmlPath = $null
     $statusLabel.Text = "Assessment could not complete (exit $ExitCode). See the console and startup details below."
     try {
         if ($ExitCode -notin @(0, 1, 3)) { throw "The PowerShell console exited with code $ExitCode." }
         $id = $script:runId.ToString('N')
-        $candidates = @(Get-ChildItem -LiteralPath $script:activeOutput -Directory -Filter ('*-' + $id.Substring(0, 8)) -ErrorAction SilentlyContinue)
+        $candidates = @(Get-ChildItem -LiteralPath $script:activeOutput -Directory -ErrorAction SilentlyContinue | Where-Object {
+            $_.Name.EndsWith('-' + $id.Substring(0, 8), [StringComparison]::OrdinalIgnoreCase) -or $_.Name.EndsWith('-' + $id, [StringComparison]::OrdinalIgnoreCase)
+        })
         $matchesForRun = @(
             foreach ($candidate in $candidates) {
                 $json = Join-Path $candidate.FullName 'SecurityAssessment.json'
@@ -274,11 +470,59 @@ function Complete-WskAssessment {
         Set-WskRunningState $false
     }
 }
+function Complete-WskGuiOperation {
+    param([int]$ExitCode)
+    $script:lastHtmlPath = $null
+    $statusLabel.Text = "$($script:operation) could not complete (exit $ExitCode). See the console and startup details below."
+    try {
+        if ($ExitCode -notin @(0, 1, 2, 3)) { throw "The PowerShell console exited with code $ExitCode." }
+        $stem = switch ($script:operation) { 'Preview' { 'HardeningPlan' }; 'Apply' { 'HardeningResult' }; default { 'BatchAssessment' } }
+        $id = $script:runId.ToString('N')
+        $candidates = @(Get-ChildItem -LiteralPath $script:activeOutput -Directory -ErrorAction SilentlyContinue | Where-Object {
+            $_.Name.EndsWith('-' + $id.Substring(0, 8), [StringComparison]::OrdinalIgnoreCase) -or $_.Name.EndsWith('-' + $id, [StringComparison]::OrdinalIgnoreCase)
+        })
+        $matchesForRun = @(
+            foreach ($candidate in $candidates) {
+                $json = Join-Path $candidate.FullName ($stem + '.json')
+                try {
+                    $candidateReport = Get-Content -LiteralPath $json -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+                    if ($candidateReport.RunId -ceq $id) { [pscustomobject]@{ Directory=$candidate.FullName; Report=$candidateReport; JsonPath=$json } }
+                } catch { continue }
+            }
+        )
+        if ($matchesForRun.Count -ne 1) { throw "No unique completed $stem report was found for run $id." }
+        $match = $matchesForRun[0]; $report = $match.Report
+        $timestamp = if ($script:operation -eq 'Preview') { $report.CreatedAtUtc } else { $report.StartedAtUtc }
+        $reportStarted = [DateTimeOffset]::Parse($timestamp, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+        if ($reportStarted -lt $script:startedAt) { throw 'The report predates this operation.' }
+        foreach ($extension in @('html', 'json')) {
+            $file = Get-Item -LiteralPath (Join-Path $match.Directory ($stem + '.' + $extension)) -ErrorAction Stop
+            if ($file.PSIsContainer -or $file.Length -eq 0) { throw "The $extension report is incomplete." }
+        }
+        if ($script:operation -eq 'Preview') {
+            Show-WskHardeningPlan -Plan $report -Path $match.JsonPath
+        } elseif ($script:operation -eq 'Apply') {
+            if ($report.PlanId -cne $script:expectedPlanId) { throw 'The apply result does not match the reviewed plan.' }
+            $statusLabel.Text = if ($ExitCode -eq 0) { 'Selected changes applied. Review the result and run a new assessment.' } else { 'Hardening finished with unresolved changes. Review the result before retrying.' }
+            $logBox.AppendText([Environment]::NewLine + 'Run Preview hardening again before any further changes.')
+        } else {
+            $completed = @($report.Targets | Where-Object { $_.Status -ceq 'Completed' }).Count
+            $failed = @($report.Targets | Where-Object { $_.Status -ceq 'Failed' }).Count
+            $statusLabel.Text = "Remote assessment complete. $completed server(s) completed; $failed failed. Open the HTML report for individual results."
+            foreach ($target in $report.Targets) { $logBox.AppendText([Environment]::NewLine + "$($target.ComputerName): $($target.Status) $($target.Error)") }
+        }
+        $script:lastHtmlPath = Join-Path $match.Directory ($stem + '.html')
+        $logBox.AppendText([Environment]::NewLine + 'Report: ' + $script:lastHtmlPath)
+    } catch {
+        $logBox.AppendText([Environment]::NewLine + $_.Exception.Message)
+        Write-WskStartupDiagnostics
+    } finally { Set-WskRunningState $false }
+}
 $timer.Add_Tick({
     try {
         if ($null -eq $script:scanProcess) { $timer.Stop(); return }
         $elapsed = [int]([DateTime]::UtcNow - $script:startedAt).TotalSeconds
-        $statusLabel.Text = "Assessment running... $elapsed seconds. Evidence collection may take several minutes."
+        $statusLabel.Text = "$($script:operation) running... $elapsed seconds. See the PowerShell console for progress."
         if (-not $script:scanProcess.HasExited) { return }
         $timer.Stop()
         $exitCode = $script:scanProcess.ExitCode
@@ -294,6 +538,25 @@ $timer.Add_Tick({
 })
 $runButton.Add_Click({ Start-WskAssessment })
 $sampleButton.Add_Click({ Show-WskBundledSample })
+$previewButton.Add_Click({ Start-WskHardeningPreview })
+$applyButton.Add_Click({ Start-WskHardeningApply })
+foreach ($field in @($targetsField, $clientField, $baselineField, $exceptionField, $outputField)) { $field.Add_TextChanged({ Invalidate-WskHardeningPlan }) }
+$targetMode.Add_SelectedIndexChanged({ Invalidate-WskHardeningPlan; Update-WskTargetState })
+$credentialCheck.Add_CheckedChanged({ Invalidate-WskHardeningPlan })
+$sslCheck.Add_CheckedChanged({ Invalidate-WskHardeningPlan })
+$planGrid.Add_CurrentCellDirtyStateChanged({ if ($planGrid.IsCurrentCellDirty) { [void]$planGrid.CommitEdit([Windows.Forms.DataGridViewDataErrorContexts]::Commit) } })
+$planGrid.Add_CellValueChanged({ Update-WskApplyState })
+$planGrid.Add_SelectionChanged({
+    if ($planGrid.SelectedRows.Count -gt 0 -and $null -ne $planGrid.SelectedRows[0].Tag) {
+        $action = $planGrid.SelectedRows[0].Tag
+        $logBox.Text = "$($action.ControlId): $($action.Title)" + [Environment]::NewLine +
+            'Current: ' + (ConvertTo-WskPlanText $action.Current) + [Environment]::NewLine +
+            'Proposed: ' + (ConvertTo-WskPlanText $action.Proposed) + [Environment]::NewLine +
+            "Status: $($action.Status) | Restart required: $($action.RestartRequired)" + [Environment]::NewLine +
+            "Reason: $($action.Reason)" + [Environment]::NewLine + "Impact: $($action.Impact)"
+    }
+})
+Update-WskTargetState
 $openButton.Add_Click({
     try {
         if (-not [string]::IsNullOrWhiteSpace($script:lastHtmlPath) -and (Test-Path -LiteralPath $script:lastHtmlPath -PathType Leaf)) {
@@ -306,7 +569,12 @@ $openButton.Add_Click({
 $form.Add_FormClosing({
     param($sender, $eventArgs)
     if ($null -ne $script:scanProcess -and -not $script:scanProcess.HasExited) {
-        $answer = [Windows.Forms.MessageBox]::Show($form, 'Stop the current read-only scan and close? Partial output may remain.', 'Assessment running', 'YesNo', 'Question')
+        if ($script:operation -eq 'Apply') {
+            $eventArgs.Cancel = $true
+            [void][Windows.Forms.MessageBox]::Show($form, 'Hardening is applying changes. Wait for the result before closing this window.', 'Hardening in progress', 'OK', 'Information')
+            return
+        }
+        $answer = [Windows.Forms.MessageBox]::Show($form, 'Stop the current read-only operation and close? Partial output may remain.', 'Operation running', 'YesNo', 'Question')
         if ($answer -ne 'Yes') { $eventArgs.Cancel = $true; return }
         try { $script:scanProcess.Kill() } catch { $eventArgs.Cancel = $true; return }
     }
@@ -318,5 +586,6 @@ try { [void]$form.ShowDialog() }
 finally {
     $timer.Dispose()
     if ($null -ne $script:scanProcess) { $script:scanProcess.Dispose() }
+    Remove-WskRequestFiles
     $form.Dispose()
 }

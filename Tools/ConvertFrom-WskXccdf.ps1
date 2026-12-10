@@ -21,6 +21,16 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# ValidateSet accepts any casing; mappings and generated baselines use the
+# canonical role names when comparing their declared applicability.
+if ($PSCmdlet.ParameterSetName -eq 'Convert') {
+    $Role = switch ($Role) {
+        'MemberServer' { 'MemberServer' }
+        'DomainController' { 'DomainController' }
+        'StandaloneServer' { 'StandaloneServer' }
+    }
+}
+
 function Get-RequiredText($parent, [string]$name) {
     $node = $parent.SelectSingleNode("x:$name", $namespaces)
     if ($null -eq $node -or [string]::IsNullOrWhiteSpace($node.InnerText)) {
@@ -168,6 +178,7 @@ function New-KitBaseline([string]$profileId, [int]$level) {
             $row = $mapping[$ruleId]
             $control.Assessment = 'Automated'
             foreach ($key in @('Fact','Operator','Expected','ExpectedDisplay')) { $control[$key]=$row.$key }
+            if ($null -ne $row.PSObject.Properties['Hardening']) { $control['Hardening']=$row.Hardening }
         }
         [pscustomobject]$control
     })

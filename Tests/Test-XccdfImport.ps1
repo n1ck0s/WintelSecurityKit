@@ -141,6 +141,51 @@ foreach ($level in @($l1,$l2)) {
     }
 }
 
+# ValidateSet accepts role names without regard to case. The importer must
+# still match canonical mapping roles and publish canonical baseline roles.
+$roleCase = 0
+foreach ($roleArgument in @('memberserver','mEmBeRsErVeR')) {
+    $caseOptions = $mappedOptions.Clone()
+    $caseOptions.Role = $roleArgument
+    $caseOptions.OutputDirectory = Join-Path $artifacts ('role-case-' + $roleCase++)
+    & $importer @caseOptions | Out-Null
+    $caseProfiles = Read-ProfilePair $caseOptions.OutputDirectory
+    foreach ($level in @($l1,$l2)) {
+        $baseline = $caseProfiles[$level]
+        Assert-True ($baseline.Id -ceq $mapped[$level].Id -and
+            $baseline.SourceMappingSha256 -eq $mappingDigest -and
+            @($baseline.Controls | Where-Object Assessment -eq Automated).Count -eq 1) 'Role casing changed the mapped profile identity or automation.'
+        foreach ($control in $baseline.Controls) {
+            Assert-True ($control.Roles.Count -eq 1 -and $control.Roles[0] -ceq 'MemberServer') 'Role casing produced a noncanonical baseline role.'
+        }
+    }
+}
+
+$hardeningOptions = $options.Clone()
+$hardeningOptions.MappingPath = Join-Path $kitRoot 'Samples\CisImport\hardening-mapping.example.json'
+$hardeningOptions.OutputDirectory = Join-Path $artifacts 'hardening'
+& $importer @hardeningOptions | Out-Null
+$hardeningProfiles = Read-ProfilePair $hardeningOptions.OutputDirectory
+foreach ($level in @($l1,$l2)) {
+    $profile = $hardeningProfiles[$level]
+    $actionControls = @($profile.Controls | Where-Object { $null -ne $_.PSObject.Properties['Hardening'] })
+    Assert-True ($actionControls.Count -eq 1 -and $actionControls[0].Assessment -ceq 'Automated' -and
+        $actionControls[0].Hardening.Kind -ceq 'Firewall' -and $actionControls[0].Hardening.Value -is [bool] -and
+        $actionControls[0].Hardening.Value -eq $true) 'Hardening mapping lost its explicit typed action or enabled a manual rule.'
+    Assert-True ($profile.Id -cne $mapped[$level].Id) 'Adding an action must change imported baseline identity.'
+}
+foreach ($badAction in @('kind','value','executable')) {
+    $invalidMapping = Get-Content -LiteralPath $hardeningOptions.MappingPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    switch ($badAction) {
+        'kind' { $invalidMapping.Rules[0].Hardening.Kind = 'RunPowerShell' }
+        'value' { $invalidMapping.Rules[0].Hardening.Value = $false }
+        'executable' { $invalidMapping.Rules[0].Hardening | Add-Member -NotePropertyName Command -NotePropertyValue 'whoami' }
+    }
+    $invalidPath = Join-Path $artifacts ('invalid-hardening-' + $badAction + '.json')
+    $invalidMapping | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $invalidPath -Encoding UTF8
+    Assert-RejectedImport ('hardening-' + $badAction) @{MappingPath=$invalidPath}
+}
+
 Assert-RejectedImport 'missing-source' @{Path=(Join-Path $artifacts 'absent.xml')}
 Assert-RejectedImport 'wrong-role' @{Role='DomainController'}
 Assert-RejectedImport 'wrong-release' @{Release='2025'}
@@ -166,7 +211,7 @@ foreach ($variant in @(
     $variantOptions = $options.Clone()
     $variantOptions.Path = $sourcePath
     $variantOptions.Release = $variant.Release
-    $variantOptions.Role = $variant.Role
+    $variantOptions.Role = $variant.Role.ToUpperInvariant()
     $variantOptions.Level1ProfileId = $l1.Replace('_Member', ('_' + $variant.Role))
     $variantOptions.Level2ProfileId = $l2.Replace('_Member', ('_' + $variant.Role))
     $variantOptions.OutputDirectory = Join-Path $artifacts $variant.Role

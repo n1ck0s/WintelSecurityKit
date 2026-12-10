@@ -80,6 +80,10 @@ function Get-WskContext {
     }
 }
 
+function Open-WskRegistryBase {
+    return [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+}
+
 function Get-WskRegistryFact {
     param([string]$FactName)
     $parts = $FactName.Split('|')
@@ -90,12 +94,17 @@ function Get-WskRegistryFact {
     $key = $null
     $evidence = 'HKLM (64-bit)\{0}\{1}' -f $parts[1], $parts[2]
     try {
-        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+        $base = Open-WskRegistryBase
         $key = $base.OpenSubKey($parts[1], $false)
         if ($null -eq $key -or @($key.GetValueNames()) -notcontains $parts[2]) {
             return New-WskFact -State Unavailable -Value $null -Evidence $evidence -Reason 'No explicit registry value exists. An operating-system default was not inferred.'
         }
         $value = $key.GetValue($parts[2], $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        # Registry DWORD is unsigned, while .NET returns a signed Int32. Preserve
+        # the native value so explicit settings such as 0xffffffff compare correctly.
+        if ($key.GetValueKind($parts[2]) -eq [Microsoft.Win32.RegistryValueKind]::DWord -and $value -is [int]) {
+            $value = [long][BitConverter]::ToUInt32([BitConverter]::GetBytes($value), 0)
+        }
         return New-WskFact -State Collected -Value $value -Evidence $evidence
     }
     catch { return New-WskFact -State Error -Value $null -Evidence $evidence -Reason $_.Exception.Message }
