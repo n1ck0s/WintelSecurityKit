@@ -1,6 +1,6 @@
 # Pilot acceptance
 
-Use this checklist for the 0.3.0 pilot. Use non-production targets for hardening and recovery validation.
+Use this checklist for the 0.4.0 pilot. Use non-production targets for hardening and recovery validation.
 
 | Pilot target | Validate |
 | --- | --- |
@@ -13,7 +13,9 @@ Use this checklist for the 0.3.0 pilot. Use non-production targets for hardening
 | BitLocker absent / unknown / suspended / encrypting / fully encrypted | Unavailable or unknown states remain Review; known Off/in-progress states fail; On/FullyEncrypted passes; no recovery material in output |
 | Restricted permissions / absent optional components | No false pass; Review/Error and clear evidence |
 | CIS profiles | Compare both generated sets of source rule IDs against the authorised edition, role and profiles. Independently verify every automated mapping against the benchmark's complete audit procedure on a representative server. |
-| Remote single/batch scan | Current account and prompted credentials; HTTPS where configured; unreachable host isolated; typed evidence and per-server reports return; session/staging cleanup |
+| WinRM single/batch scan | Current account and prompted credentials; HTTPS where configured; unreachable host isolated; typed evidence and per-server reports return; session/staging cleanup |
+| PsExec single/batch scan | Approved Microsoft-signed executable and accepted license; current account administrative access; ADMIN$ and service-control connectivity; target Windows on a non-C: drive; spaces in executable path; unreachable host isolated; full correlated reports returned |
+| PsExec execution/recovery | EDR approval; script-policy enforcement with signed worker/module files where required; protected staging ACL; normal staging/service cleanup; timeout retains staging and does not retry; apply artifact-loss and SMB/firewall disruption leave clear recovery evidence |
 | Hardening preview/apply | Preview changes nothing; require selected controls and approval; verify backup before writes; reject changed baseline, machine identity, expired plan and drift |
 | Registry/firewall/SMB | Compare before/after with native tools; missing-value restoration information retained; effective Group Policy overrides visible; workload/management connectivity verified |
 | Local account policy | Grouped lockout settings remain consistent; full before export retained; domain-controller local-policy actions blocked |

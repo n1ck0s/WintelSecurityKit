@@ -6,7 +6,7 @@ The foundation profile includes 28 optional actions for the kit's original setti
 
 ## Use the GUI
 
-1. Choose this server or enter exactly one remote server for hardening. For remote access, optionally select the credential prompt and HTTPS.
+1. Choose this server or enter exactly one remote server for hardening. For remote access, choose WinRM (optional credentials and HTTPS) or PsExec (current Windows account, approved executable and explicit license acceptance). See [remote setup](REMOTE-ASSESSMENT.md).
 2. Select the reviewed baseline, client/site, exceptions and output folder.
 3. Choose **Preview hardening**. Review each proposed value, current state, impact and restart indication. No settings are changed by the preview.
 4. Select the eligible controls you intend to change, then choose **Apply selected** and confirm the target and selection.
@@ -34,6 +34,8 @@ $plan = Read-Host 'Full path to the reviewed HardeningPlan.json'
 ```
 
 For custom or imported CIS profiles, supply the same `-BaselinePath` at preview and apply. `-ControlListPath` accepts a file of selected control IDs for scripted use. `-Approved` is an explicit apply acknowledgement; omitting it must not change settings. Assessments and previews do not imply approval to apply.
+
+To use PsExec for those remote commands, replace `-PromptForCredential` with `-Transport PsExec -PsExecPath 'C:\AdminTools\PsExec64.exe' -AcceptPsExecEula` after reviewing its license. The same preview, explicit control selection, approval and backup requirements apply. PsExec does not accept alternate credentials from this kit.
 
 ## Supported changes
 

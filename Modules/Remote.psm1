@@ -143,6 +143,12 @@ $script:RemoteWorker = {
     [pscustomobject]@{ Operation=$Operation; RunId=$RunId; Document=$document; BackupDirectory=$backupDirectory } | ConvertTo-Json -Depth 60 -Compress
 }
 
+function Invoke-WskRemoteWorker {
+    param([string]$StagePath, [string]$Operation, [string]$ClientName, [string]$RunId,
+        [string[]]$ControlId, [bool]$Approved, [bool]$HasExceptions, [string]$RequestedComputerName)
+    & $script:RemoteWorker @PSBoundParameters
+}
+
 function ConvertFrom-WskRemotePayload {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Json, [Parameter(Mandatory)][guid]$RunId,
@@ -255,10 +261,16 @@ function Invoke-WskRemoteOperation {
     param([string[]]$ComputerName=@(), [string]$ComputerListPath, [Parameter(Mandatory)][string]$KitRoot,
         [Parameter(Mandatory)][string]$BaselinePath, [string]$ExceptionsPath, [string]$ClientName='',
         [Parameter(Mandatory)][string]$OutputDirectory, [pscredential]$Credential, [switch]$UseSSL,
+        [ValidateSet('WinRM','PsExec')][string]$Transport='WinRM', [string]$PsExecPath, [switch]$AcceptPsExecEula,
         [ValidateSet('Assess','Preview','Apply')][string]$Operation='Assess', [string]$PlanPath,
         [string[]]$ControlId=@(), [string]$ControlListPath, [switch]$Approved, [guid]$RunId=[guid]::NewGuid())
     Assert-WskRemoteRuntime
     $Operation = switch ($Operation) { 'Assess' {'Assess'} 'Preview' {'Preview'} 'Apply' {'Apply'} }
+    $Transport = switch ($Transport) { 'WinRM' {'WinRM'} 'PsExec' {'PsExec'} }
+    if ($Transport -eq 'PsExec') {
+        if ($Credential -or $UseSSL) { throw 'PsExec uses the current Windows account. Credential and UseSSL are WinRM-only options.' }
+        if (-not $AcceptPsExecEula) { throw 'Review the Microsoft PsExec license and supply AcceptPsExecEula to use PsExec.' }
+    } elseif ($PsExecPath -or $AcceptPsExecEula) { throw 'PsExecPath and AcceptPsExecEula require Transport PsExec.' }
     $targets = @(Resolve-WskRemoteTargets -ComputerName $ComputerName -ComputerListPath $ComputerListPath)
     $controls = @(Resolve-WskRemoteControlIds -ControlId $ControlId -ControlListPath $ControlListPath)
     if ($Operation -ne 'Assess' -and $targets.Count -ne 1) { throw 'Hardening preview and apply require exactly one remote computer.' }
@@ -281,6 +293,10 @@ function Invoke-WskRemoteOperation {
         if ($plan.ClientName -cne $ClientName) { throw 'The reviewed plan belongs to a different client.' }
         $PlanPath = $planFile.FullName
     }
+    if ($Transport -eq 'PsExec') {
+        Import-Module (Join-Path $KitRoot 'Modules\PsExec.psm1') -Force -ErrorAction Stop
+        $PsExecPath = Resolve-WskPsExecExecutable -PsExecPath $PsExecPath
+    }
     $started = [datetime]::UtcNow.ToString('o')
     $outputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
     $folder = '{0}-remote-{1}-{2}' -f ([datetime]::UtcNow.ToString('yyyyMMddTHHmmssZ')),$Operation.ToLowerInvariant(),$RunId.ToString('N').Substring(0,8)
@@ -293,11 +309,14 @@ function Invoke-WskRemoteOperation {
         $index++
         $child = '{0:D3}-{1}' -f $index,$computer
         $destination = if ($Operation -eq 'Assess') { Join-Path $runDirectory $child } else { $runDirectory }
-        Write-Host "$Operation on $computer ($index of $($targets.Count))..."
+        Write-Host "$Operation on $computer via $Transport ($index of $($targets.Count))..."
         try {
             $arguments = @{ComputerName=$computer;KitRoot=$KitRoot;BaselinePath=$BaselinePath;ExceptionsPath=$ExceptionsPath;ClientName=$ClientName;OutputDirectory=$destination;UseSSL=$UseSSL;Operation=$Operation;PlanPath=$PlanPath;ControlId=$controls;Approved=$Approved;RunId=$RunId}
             if ($Credential) { $arguments.Credential=$Credential }
-            $document = Invoke-WskRemoteTarget @arguments
+            if ($Transport -eq 'PsExec') {
+                $arguments.Remove('UseSSL')
+                $document = Invoke-WskPsExecTarget @arguments -PsExecPath $PsExecPath -AcceptPsExecEula:$AcceptPsExecEula
+            } else { $document = Invoke-WskRemoteTarget @arguments }
             if ($Operation -eq 'Assess') {
                 $summary = $document.Summary
                 $results.Add([pscustomobject]@{ComputerName=$computer;Status='Completed';Error='';ReportPath=($child + '/SecurityAssessment.html');Summary=$summary})
@@ -313,17 +332,17 @@ function Invoke-WskRemoteOperation {
             $results.Add([pscustomobject]@{ComputerName=$computer;Status='Failed';Error=$_.Exception.Message;ReportPath='';Summary=$null})
             $exitCode = if ($Operation -eq 'Assess') { 1 } else { 2 }
             if ($Operation -ne 'Assess') {
-                $failure = [pscustomobject]@{RunId=$RunId.ToString('N');Operation=$Operation;ComputerName=$computer;Error=$_.Exception.Message;CompletedAtUtc=[datetime]::UtcNow.ToString('o')}
+                $failure = [pscustomobject]@{RunId=$RunId.ToString('N');Operation=$Operation;Transport=$Transport;ComputerName=$computer;Error=$_.Exception.Message;CompletedAtUtc=[datetime]::UtcNow.ToString('o')}
                 [IO.File]::WriteAllText((Join-Path $runDirectory 'RemoteFailure.json'),($failure | ConvertTo-Json),[Text.UTF8Encoding]::new($false))
                 Write-Warning "Remote $Operation failed on ${computer}: $($_.Exception.Message). Any target hardening backups are retained under ProgramData\WintelSecurityKit\Backups."
             }
         }
     }
     if ($Operation -eq 'Assess') {
-        $document = [pscustomobject]@{SchemaVersion='1.0';RunId=$RunId.ToString('N');ClientName=$ClientName;StartedAtUtc=$started;CompletedAtUtc=[datetime]::UtcNow.ToString('o');Targets=$results.ToArray()}
+        $document = [pscustomobject]@{SchemaVersion='1.1';RunId=$RunId.ToString('N');Transport=$Transport;ClientName=$ClientName;StartedAtUtc=$started;CompletedAtUtc=[datetime]::UtcNow.ToString('o');Targets=$results.ToArray()}
         Export-WskRemoteBatch -Batch $document -OutputDirectory $runDirectory
     }
-    return [pscustomobject]@{RunId=$RunId.ToString('N');Operation=$Operation;OutputDirectory=$runDirectory;ExitCode=$exitCode;Document=$document}
+    return [pscustomobject]@{RunId=$RunId.ToString('N');Operation=$Operation;Transport=$Transport;OutputDirectory=$runDirectory;ExitCode=$exitCode;Document=$document}
 }
 
-Export-ModuleMember -Function Assert-WskRemoteRuntime,Resolve-WskRemoteTargets,Resolve-WskRemoteControlIds,ConvertFrom-WskRemotePayload,Get-WskRemoteCleanupScript,Invoke-WskRemoteTarget,Invoke-WskRemoteOperation,Export-WskRemoteBatch
+Export-ModuleMember -Function Assert-WskRemoteRuntime,Resolve-WskRemoteTargets,Resolve-WskRemoteControlIds,ConvertFrom-WskRemotePayload,Get-WskRemoteCleanupScript,Invoke-WskRemoteTarget,Invoke-WskRemoteOperation,Invoke-WskRemoteWorker,Export-WskRemoteBatch

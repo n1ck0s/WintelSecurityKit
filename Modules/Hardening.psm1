@@ -233,7 +233,7 @@ function New-WskHardeningPlan {
     foreach ($key in $targets.Keys) {
         if ($targets[$key].Count -gt 1) { foreach ($action in $targets[$key]) { $action.Status='Blocked'; $action.Reason='Multiple controls target the same setting. Resolve the duplicate mapping before applying.' } }
     }
-    return [pscustomobject][ordered]@{SchemaVersion='1.0';KitVersion='0.3.0';PlanId=[guid]::NewGuid().ToString('N');RunId=$RunId.ToString('N');CreatedAtUtc=[datetime]::UtcNow.ToString('o');ClientName=$ClientName;Context=$Context;Baseline=[pscustomobject]@{Id=$Baseline.Id;Version=$Baseline.Version;Sha256=$BaselineSha256.ToLowerInvariant()};Actions=$actions.ToArray()}
+    return [pscustomobject][ordered]@{SchemaVersion='1.0';KitVersion='0.5.0';PlanId=[guid]::NewGuid().ToString('N');RunId=$RunId.ToString('N');CreatedAtUtc=[datetime]::UtcNow.ToString('o');ClientName=$ClientName;Context=$Context;Baseline=[pscustomobject]@{Id=$Baseline.Id;Version=$Baseline.Version;Sha256=$BaselineSha256.ToLowerInvariant()};Actions=$actions.ToArray()}
 }
 
 function New-WskProtectedBackupDirectory {
@@ -368,7 +368,7 @@ function Invoke-WskHardeningPlan {
         foreach ($item in @($selected | Where-Object { $_.Target.Kind -eq 'AccountPolicy' })) { if ((ConvertTo-WskHardeningSignature $savedPolicy) -cne (ConvertTo-WskHardeningSignature $item.Current.Local.Related)) { throw 'Local account policy drifted while backing up; no changes were made.' } }
     }
     $backupPath=Join-Path $backupDir 'HardeningBackup.json'
-    $backup=[pscustomobject]@{SchemaVersion='1.0';KitVersion='0.3.0';PlanId=$Plan.PlanId;RunId=$RunId.ToString('N');CreatedAtUtc=[datetime]::UtcNow.ToString('o');ClientName=$Plan.ClientName;Context=$context;Baseline=$Plan.Baseline;SelectedControls=@($ControlId);Settings=@($selected | ForEach-Object { [pscustomobject]@{ControlId=$_.Control.Id;Target=$_.Target;Before=$_.Current} });RestoreNotice='Evidence for reviewed manual recovery; no automatic rollback is provided.'}
+    $backup=[pscustomobject]@{SchemaVersion='1.0';KitVersion='0.5.0';PlanId=$Plan.PlanId;RunId=$RunId.ToString('N');CreatedAtUtc=[datetime]::UtcNow.ToString('o');ClientName=$Plan.ClientName;Context=$context;Baseline=$Plan.Baseline;SelectedControls=@($ControlId);Settings=@($selected | ForEach-Object { [pscustomobject]@{ControlId=$_.Control.Id;Target=$_.Target;Before=$_.Current} });RestoreNotice='Evidence for reviewed manual recovery; no automatic rollback is provided.'}
     Write-WskHardeningJson $backup $backupPath
     $results=New-Object 'System.Collections.Generic.List[object]'; $stopped=$false; $requiresRestart=$false; $accountDone=$false
     try {
@@ -407,7 +407,7 @@ function Invoke-WskHardeningPlan {
             }
         }
     } finally { $script:WskMutationApproved=$false }
-    $result=[pscustomobject][ordered]@{SchemaVersion='1.0';KitVersion='0.3.0';RunId=$RunId.ToString('N');PlanId=$Plan.PlanId;StartedAtUtc=$started;CompletedAtUtc=[datetime]::UtcNow.ToString('o');ClientName=$Plan.ClientName;Context=$context;Baseline=$Plan.Baseline;BackupPath=$backupPath;BackupDirectoryPath=$backupDir;Results=$results.ToArray();RequiresRestart=$requiresRestart}
+    $result=[pscustomobject][ordered]@{SchemaVersion='1.0';KitVersion='0.5.0';RunId=$RunId.ToString('N');PlanId=$Plan.PlanId;StartedAtUtc=$started;CompletedAtUtc=[datetime]::UtcNow.ToString('o');ClientName=$Plan.ClientName;Context=$context;Baseline=$Plan.Baseline;BackupPath=$backupPath;BackupDirectoryPath=$backupDir;Results=$results.ToArray();RequiresRestart=$requiresRestart}
     Write-WskHardeningJson $result (Join-Path $backupDir 'HardeningResult.json')
     return $result
 }

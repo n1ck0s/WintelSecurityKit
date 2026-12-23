@@ -243,7 +243,7 @@ function Invoke-WskEvaluation {
         if ($Baseline.PSObject.Properties[$key]) { $baselineInfo[$key] = $Baseline.$key }
     }
     return [pscustomobject][ordered]@{
-        SchemaVersion='1.0'; KitVersion='0.3.0'; RunId=$RunId.ToString('N'); StartedAtUtc=$StartedAtUtc; CompletedAtUtc=[datetime]::UtcNow.ToString('o')
+        SchemaVersion='1.0'; KitVersion='0.5.0'; RunId=$RunId.ToString('N'); StartedAtUtc=$StartedAtUtc; CompletedAtUtc=[datetime]::UtcNow.ToString('o')
         Mode=$Mode; ClientName=$ClientName; Context=$Context
         Baseline=[pscustomobject]$baselineInfo
         Summary=[pscustomobject]$summary; Results=$results.ToArray(); Warnings=$warnings.ToArray()
