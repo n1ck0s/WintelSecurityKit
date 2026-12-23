@@ -1,8 +1,8 @@
-# Wintel Security Kit 0.5.0
+# Wintel Security Kit 0.5.1
 
-A portable PowerShell application for Windows Server assessment and explicitly approved hardening. Scan this server, one remote server or a server list; then preview and apply supported changes to one reviewed server at a time. It provides a Windows Forms interface, command line and self-contained HTML/JSON/CSV reports. Remote operations use existing WinRM or an optional Microsoft PsExec executable supplied by the operator. Local and WinRM operations need no additional software.
+A portable PowerShell application for Windows Server assessment and explicitly approved hardening. Scan this server, one remote server or a server list. Then preview and apply supported changes to one reviewed server at a time. It provides a Windows Forms interface, a command line, and self-contained HTML, JSON, and CSV reports. Remote operations use WinRM.
 
-**See what a scan produces:** [Sample findings and output guide](Samples/Demo/README.md) · [Console transcript](Samples/Demo/CONSOLE.txt) · [CSV](Samples/Demo/SecurityAssessment.csv) · [JSON](Samples/Demo/SecurityAssessment.json). To try the interactive report, extract [the portable kit](Dist/WintelSecurityKit-0.5.0.zip) and open `Samples\Demo\SecurityAssessment.html` in your browser.
+**See what a scan produces:** [Sample findings and output guide](Samples/Demo/README.md) · [Console transcript](Samples/Demo/CONSOLE.txt) · [CSV](Samples/Demo/SecurityAssessment.csv) · [JSON](Samples/Demo/SecurityAssessment.json). To try the interactive report, extract [the portable kit](Dist/WintelSecurityKit-0.5.1.zip) and open `Samples\Demo\SecurityAssessment.html` in your browser.
 
 | Synthetic Server 2022 member server | Pass | Fail | Review | Error | Excepted | Not applicable |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -22,12 +22,9 @@ The request includes temporary server labels, server roles and releases, finding
 
 The model receives no tools and returns advisory text. Actual assessment results and the hardening plan are separate. The review cannot start a scan or apply changes. Try the bundled synthetic sample before authorising any live report data to leave the machine.
 
-## Changes in 0.4.0
+## Changes in 0.5.1
 
-- Choose WinRM or PsExec for a single server or server-list scan, and for single-server hardening preview/apply.
-- PsExec uses the current Windows account, Microsoft-signed executable validation and explicit license acceptance. Passwords are never passed to PsExec. Supply the executable yourself; it is not downloaded or bundled.
-- PsExec stages files over administrative SMB shares and executes the same assessment/hardening engine on the target. A timeout or lost apply result is reported as an uncertain outcome, with staging and durable backups retained for review.
-- The GUI keeps the selected connection method with its reviewed plan and invalidates that plan when connection settings change. See [remote setup and examples](Docs/REMOTE-ASSESSMENT.md).
+- Remote assessment and hardening use WinRM. See [remote setup and examples](Docs/REMOTE-ASSESSMENT.md).
 
 ## Changes in 0.3.0
 
@@ -67,10 +64,6 @@ For **CIS Level 1 and Level 2**, import your authorised Windows Server XCCDF fil
 # Scan one or several remote servers; prompt for credentials only when requested.
 .\Invoke-WintelSecurityAssessment.ps1 -ComputerName 'SERVER01','SERVER02' -PromptForCredential -ClientName 'Client / site'
 
-# PsExec scan after reviewing its license; use the current Windows account.
-.\Invoke-WintelSecurityAssessment.ps1 -ComputerName 'SERVER01','SERVER02' -Transport PsExec `
-    -PsExecPath 'C:\AdminTools\PsExec64.exe' -AcceptPsExecEula -ClientName 'Client / site'
-
 # Preview local hardening; no settings are changed by this command.
 .\Invoke-WintelSecurityHardening.ps1 -ClientName 'Client / site'
 
@@ -93,7 +86,7 @@ The launcher does not elevate itself or bypass execution policy. If Windows bloc
 | Roles | Member server, standalone server, domain controller |
 | Runtime | 64-bit Windows PowerShell 5.1; PowerShell 7 is not a supported live collector host |
 | Interface | Windows Forms on Desktop Experience; CLI on Server Core |
-| Dependencies | Built-in .NET and Windows tools; no runtime downloads; remote WinRM or optional operator-supplied Microsoft PsExec |
+| Dependencies | Built-in .NET and Windows tools. Remote operations require WinRM. |
 | Access | Elevated local session recommended; restricted access becomes Review/Error |
 | Scope | Local assessment; one/many remote assessments; one-server hardening per reviewed plan |
 
@@ -152,7 +145,7 @@ Read the JSON summary for full detail. The foundation profile intentionally incl
 
 ## Data handling
 
-Assessment reads configuration only. Hardening is a separate explicitly approved action that can change the mapped registry, firewall, SMB and local-account policy settings. It records backups and results and never automatically restarts the server. Remote operations stage the required files and return reports through a WinRM session or administrative SMB shares with PsExec. PsExec also creates its temporary execution service on the target. No credentials are saved in target files or reports. See [hardening](Docs/HARDENING.md) and [remote scanning](Docs/REMOTE-ASSESSMENT.md) for the workflow and recovery limits.
+Assessment reads configuration only. Hardening is a separate explicitly approved action that can change the mapped registry, firewall, SMB and local-account policy settings. It records backups and results and never automatically restarts the server. Remote operations stage the required files and return reports through the WinRM session. No credentials are saved in target files or reports. See [hardening](Docs/HARDENING.md) and [remote scanning](Docs/REMOTE-ASSESSMENT.md) for the workflow and recovery limits.
 
 Assessment `secedit /export /mergedpolicy` creates a temporary local-account policy export and log, then removes its owned directory. Reports, hardening backups, remote staging, test artifacts and package artifacts are deliberate file writes. Interrupted operations may leave owned temporary directories; treat them as configuration evidence and use normal housekeeping. Keep hardening backups until the change has been validated and retention requirements are met.
 
@@ -173,13 +166,12 @@ For formal CIS work, obtain the exact licensed benchmark/version for each role a
 .\Tests\Test-XccdfImport.ps1
 .\Tests\Test-Hardening.ps1
 .\Tests\Test-Remote.ps1
-.\Tests\Test-PsExec.ps1
 .\Tests\Test-AiReview.ps1
 .\Build-Kit.ps1
 ```
 
 Tests use synthetic evidence and mocks, not a live host assessment or live hardening. Coverage includes schema rejection, typed evaluation, role applicability, exceptions, missing evidence, collectors, report escaping, GUI/process behavior, hardening approval/backup/verification and remote orchestration failure handling.
 
-Build-Kit creates `Dist\WintelSecurityKit-0.5.0.zip`, its SHA-256 sidecar and `SHA256SUMS.txt`. It excludes customer XCCDF files, imported baselines, live reports, backups, the external PsExec executable and test output.
+Build-Kit creates `Dist\WintelSecurityKit-0.5.1.zip`, its SHA-256 sidecar and `SHA256SUMS.txt`. It excludes customer XCCDF files, imported baselines, live reports, backups, and test output.
 
 **Validation boundary:** PowerShell 5.1 synthetic and mocked tests have run on a Windows workstation. Live pilot validation remains necessary on representative Server 2019/2022/2025 member servers and domain controllers, including Server Core. Follow [PILOT-ACCEPTANCE.md](Docs/PILOT-ACCEPTANCE.md).

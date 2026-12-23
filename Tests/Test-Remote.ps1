@@ -79,10 +79,13 @@ $module = Import-Module (Join-Path $root 'Modules\Remote.psm1') -Force -PassThru
         return [pscustomobject]@{RunId=$RunId.ToString('N');Summary=[pscustomobject]@{Pass=1;Fail=0;Review=0;Error=0;Excepted=0;Evaluated=1}}
     }
     $base = @{KitRoot=$root;BaselinePath=(Join-Path $root 'Baselines\windows-server-foundation.v1.json');OutputDirectory=$output;ClientName='<Example & customer>'}
+    Assert-Rejected { Invoke-WskRemoteOperation @base -ComputerName good1 -Transport 'unsupported' } 'WinRM'
+    Assert-Remote ($script:targetCalls.Count -eq 0) 'unsupported transport cannot contact a target'
     $batchId = [guid]::NewGuid()
-    $batch = Invoke-WskRemoteOperation @base -ComputerName @('good1','broken','good2') -Credential $script:testCredential -UseSSL -RunId $batchId
+    $batch = Invoke-WskRemoteOperation @base -ComputerName @('good1','broken','good2') -Credential $script:testCredential -Transport winrm -UseSSL -RunId $batchId
     Assert-Remote ($script:targetCalls.Count -eq 3 -and $batch.Document.Targets[0].Status -eq 'Completed' -and $batch.Document.Targets[1].Status -eq 'Failed' -and $batch.Document.Targets[2].Status -eq 'Completed') 'per-host failure does not stop later targets'
     Assert-Remote ($batch.ExitCode -eq 1 -and $batch.Document.RunId -ceq $batchId.ToString('N')) 'batch failure code and full run correlation'
+    Assert-Remote ($batch.Transport -ceq 'WinRM' -and $batch.Document.Transport -ceq 'WinRM') 'preserves WinRM metadata in batch reports'
     foreach ($call in $script:targetCalls) { Assert-Remote ([object]::ReferenceEquals($call.Credential,$script:testCredential) -and $call.UseSSL) 'same credential and SSL choice pass in memory to each target' }
     $batchJson = Get-Content -LiteralPath (Join-Path $batch.OutputDirectory 'BatchAssessment.json') -Raw
     $batchHtml = Get-Content -LiteralPath (Join-Path $batch.OutputDirectory 'BatchAssessment.html') -Raw
@@ -235,37 +238,5 @@ $module = Import-Module (Join-Path $root 'Modules\Remote.psm1') -Force -PassThru
         $workerPayload = ConvertFrom-WskRemotePayload -Json $workerJson -RunId $id -Operation $operation
         Assert-Remote ($workerPayload.Operation -ceq $operation) "Actual $operation worker serializes a correlated document."
     }
-    # Transport routing uses only local mocks, including executable validation.
-    $script:psExecCalls = [Collections.Generic.List[object]]::new()
-    $script:psExecResolutions = 0
-    function Resolve-WskPsExecExecutable { param($PsExecPath); $script:psExecResolutions++; return $PsExecPath }
-    function Invoke-WskPsExecTarget {
-        param($ComputerName,$KitRoot,$BaselinePath,$ExceptionsPath,$ClientName,$OutputDirectory,$Operation,$PlanPath,$ControlId,$Approved,$RunId,$PsExecPath,$AcceptPsExecEula)
-        $script:psExecCalls.Add([pscustomobject]@{ComputerName=$ComputerName;Operation=$Operation;Path=$PsExecPath;Accepted=$AcceptPsExecEula;Approved=$Approved;Controls=@($ControlId)})
-        if ($ComputerName -eq 'broken') { throw 'Synthetic PsExec connection failure' }
-        $null = [IO.Directory]::CreateDirectory($OutputDirectory)
-        if ($Operation -eq 'Preview') { return [pscustomobject]@{RunId=$RunId.ToString('N');Actions=@([pscustomobject]@{Status='Ready'})} }
-        if ($Operation -eq 'Apply') { return [pscustomobject]@{RunId=$RunId.ToString('N');Results=@([pscustomobject]@{Status='Applied';Verified=$true})} }
-        return [pscustomobject]@{RunId=$RunId.ToString('N');Summary=[pscustomobject]@{Pass=1;Fail=0;Review=0;Error=0;Excepted=0;Evaluated=1}}
-    }
-    function Invoke-WskRemoteTarget { throw 'PsExec must never fall back to WinRM.' }
-    $psBase = @{KitRoot=$root;BaselinePath=$base.BaselinePath;OutputDirectory=$output;ClientName='Fixture';Transport='psexec';PsExecPath='C:\Approved tools\PsExec64.exe';AcceptPsExecEula=$true}
-    $psBatch = Invoke-WskRemoteOperation @psBase -ComputerName @('one','broken','two')
-    Assert-Remote ($script:psExecCalls.Count -eq 3 -and $script:psExecResolutions -eq 1) 'PsExec batch resolves executable once and dispatches each explicit target'
-    Assert-Remote ($psBatch.Transport -ceq 'PsExec' -and $psBatch.Document.Transport -ceq 'PsExec' -and $psBatch.ExitCode -eq 1) 'PsExec transport is canonicalized and recorded with batch failure'
-    Assert-Remote ($psBatch.Document.Targets[0].Status -eq 'Completed' -and $psBatch.Document.Targets[1].Status -eq 'Failed' -and $psBatch.Document.Targets[2].Status -eq 'Completed') 'PsExec failure does not discard or skip other targets'
-    Assert-Remote (@($script:psExecCalls | Where-Object { $_.Path -cne $psBase.PsExecPath -or -not $_.Accepted }).Count -eq 0) 'executable path and license acceptance reach each PsExec target'
-    Assert-Rejected { Invoke-WskRemoteOperation @psBase -ComputerName one -Credential $script:testCredential } 'current Windows account'
-    Assert-Rejected { Invoke-WskRemoteOperation @psBase -ComputerName one -UseSSL } 'WinRM-only'
-    Assert-Rejected { Invoke-WskRemoteOperation @base -ComputerName one -Transport PsExec } 'AcceptPsExecEula'
-    Assert-Rejected { Invoke-WskRemoteOperation @base -ComputerName one -PsExecPath 'unused.exe' } 'require Transport PsExec'
-    Assert-Rejected { Invoke-WskRemoteOperation @base -ComputerName one -AcceptPsExecEula } 'require Transport PsExec'
-    Assert-Rejected { Invoke-WskRemoteOperation @psBase -ComputerName @('one','two') -Operation Preview } 'exactly one'
-    Assert-Rejected { Invoke-WskRemoteOperation @psBase -ComputerName one -Operation Apply } 'reviewed PlanPath'
-    Assert-Remote ($script:psExecCalls.Count -eq 3 -and $script:psExecResolutions -eq 1) 'invalid PsExec requests stop before executable resolution or remote dispatch'
-    $psPreview = Invoke-WskRemoteOperation @psBase -ComputerName one -Operation Preview
-    $psApply = Invoke-WskRemoteOperation @psBase -ComputerName one -Operation Apply -PlanPath (Join-Path $workerStage 'plan.json') -ControlId WSK-001 -Approved
-    Assert-Remote ($psPreview.ExitCode -eq 0 -and $psApply.ExitCode -eq 0 -and $script:psExecCalls[3].Operation -ceq 'Preview' -and $script:psExecCalls[4].Operation -ceq 'Apply') 'single-server PsExec preview and apply use the selected transport'
-    Assert-Remote ($script:psExecCalls[4].Approved -and $script:psExecCalls[4].Controls.Count -eq 1 -and $script:psExecCalls[4].Controls[0] -ceq 'WSK-001') 'PsExec receives only explicitly approved selected controls'
     Write-Host "PASS: $script:checks remote parsing, isolation, transport, correlation, credential, report, backup and cleanup assertions. No remote connections were made."
 } $root $output

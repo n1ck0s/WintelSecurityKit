@@ -8,7 +8,7 @@ $launcher = Join-Path (Split-Path $testDirectory -Parent) 'Start-WintelSecurityG
 . $launcher
 try {
     if ($form.Visible -or $openButton.Enabled -or $aiReviewButton.Enabled) { throw 'Unexpected initial launcher state.' }
-    if ($transportMode.SelectedItem -cne 'WinRM' -or $transportMode.Enabled -or $psExecEulaCheck.Checked -or $psExecField.Enabled) { throw 'Initial connection must default to WinRM with no implicit PsExec license acceptance.' }
+    if ($connectionLabel.Text -cne 'WinRM' -or $targetsField.Enabled -or $credentialCheck.Enabled -or $sslCheck.Enabled) { throw 'WinRM options must be disabled for an initial local assessment.' }
     if ($footnote.Text -notlike '*Coded by Nick Pylarinos*') { throw 'GUI author credit was lost.' }
     Show-WskBundledSample
     if ($script:scanProcess -or -not $openButton.Enabled -or -not $aiReviewButton.Enabled -or $statusLabel.Text -notlike 'Bundled synthetic sample loaded*') {
@@ -143,7 +143,7 @@ try {
     }
     function New-TestGuiPlan {
         [pscustomobject]@{
-            SchemaVersion='1.0';PlanId=[guid]::NewGuid().ToString('N');RunId=$script:runId.ToString('N');CreatedAtUtc=[datetime]::UtcNow.ToString('o');KitVersion='0.5.0'
+            SchemaVersion='1.0';PlanId=[guid]::NewGuid().ToString('N');RunId=$script:runId.ToString('N');CreatedAtUtc=[datetime]::UtcNow.ToString('o');KitVersion='0.5.1'
             Context=[pscustomobject]@{ComputerName='SYNTHETIC-SERVER';MachineId='12345678-abcd-5678-9abc-123456789abc';Supported=$true}
             ClientName=$clientField.Text;Baseline=[pscustomobject]@{Id='test';Version='1';Sha256=('a'*64)}
             Actions=@(
@@ -166,7 +166,7 @@ try {
     }
     $outputField.Text = Join-Path $testDirectory ('Output\GUI workflows ' + [guid]::NewGuid().ToString('N').Substring(0,8))
     $targetMode.SelectedIndex = 1
-    if (-not $targetsField.Enabled -or -not $transportMode.Enabled -or -not $credentialCheck.Enabled -or -not $sslCheck.Enabled) { throw 'Remote target options were not enabled.' }
+    if (-not $targetsField.Enabled -or -not $credentialCheck.Enabled -or -not $sslCheck.Enabled) { throw 'Remote target options were not enabled.' }
     $targetsField.Text = "SERVER-A, SERVER-B`r`nSERVER-C;SERVER-D"
     $credentialCheck.Checked = $true; $sslCheck.Checked = $true
     $exceptionFixture = Join-Path $script:kitRoot 'Samples\exceptions.example.json'
@@ -174,8 +174,7 @@ try {
     Start-WskAssessment
     if ($null -eq $script:scanProcess -or $script:capturedArguments -notlike '*Invoke-WintelSecurityRemote.ps1*' -or
         $script:capturedArguments -notmatch '"-PromptForCredential"' -or $script:capturedArguments -notmatch '"-UseSSL"' -or
-        (Get-TestGuiArgument 'Operation') -cne 'Assess' -or (Get-TestGuiArgument 'Transport') -cne 'WinRM' -or
-        $script:capturedArguments -match '"-PsExecPath"|"-AcceptPsExecEula"') { throw 'Remote scan did not pass the expected entry point, mode and connection switches.' }
+        (Get-TestGuiArgument 'Operation') -cne 'Assess' -or (Get-TestGuiArgument 'Transport') -cne 'WinRM') { throw 'Remote scan did not pass the expected entry point, mode and connection switches.' }
     $targetFile = Get-TestGuiArgument 'ComputerListPath'
     $targetLines = @(Get-Content -LiteralPath $targetFile)
     if (($targetLines -join ',') -cne 'SERVER-A,SERVER-B,SERVER-C,SERVER-D' -or $script:capturedArguments -match '(?i)password') { throw 'Target list was malformed or credentials were serialized.' }
@@ -186,40 +185,14 @@ try {
     if (-not $openButton.Enabled -or -not $aiReviewButton.Enabled -or $script:lastHtmlPath -notlike '*BatchAssessment.html' -or $statusLabel.Text -notlike '*1 server(s) completed; 1 failed*' -or $logBox.Text -notlike '*Synthetic connection failure*') {
         throw 'Batch result did not retain completed and failed target outcomes.'
     }
-    # PsExec remains a current-account route. Retained WinRM credential and HTTPS
-    # preferences must never reach that transport, even when both are checked.
-    $transportMode.SelectedIndex = 1
-    if ($credentialCheck.Enabled -or $sslCheck.Enabled -or -not $credentialCheck.Checked -or -not $sslCheck.Checked -or
-        -not $psExecField.Enabled -or -not $psExecButton.Enabled -or -not $psExecOptions.Enabled -or $body.RowStyles[4].Height -le 0) { throw 'PsExec option state did not isolate its connection settings.' }
-    $before = $script:mockLaunchCount
-    Start-WskAssessment
-    if ($script:mockLaunchCount -ne $before -or $logBox.Text -notlike '*license terms*') { throw 'PsExec launched without explicit license acceptance.' }
-    $psExecEulaCheck.Checked = $true
-    $psExecField.Text = Join-Path $testDirectory 'Output\missing-PsExec.exe'
-    Start-WskAssessment
-    if ($script:mockLaunchCount -ne $before -or $logBox.Text -notlike '*File not found*') { throw 'PsExec launched with a missing explicitly selected executable.' }
-    $psExecFixture = Join-Path $script:activeOutput 'PsExec fixture with spaces.exe'
-    [IO.File]::WriteAllText($psExecFixture, 'Synthetic path-only fixture; never executed.')
-    $psExecField.Text = $psExecFixture
-    Start-WskAssessment
-    if ($script:mockLaunchCount -ne ($before + 1) -or (Get-TestGuiArgument 'Transport') -cne 'PsExec' -or
-        (Get-TestGuiArgument 'PsExecPath') -cne $psExecFixture -or $script:capturedArguments -notmatch '"-AcceptPsExecEula"' -or
-        $script:capturedArguments -match '"-PromptForCredential"|"-UseSSL"' -or $transportMode.Enabled -or $psExecField.Enabled -or $psExecOptions.Enabled) { throw 'PsExec scan arguments or running-state controls were incorrect.' }
-    if ((@(Get-Content -LiteralPath (Get-TestGuiArgument 'ComputerListPath')) -join ',') -cne 'SERVER-A,SERVER-B,SERVER-C,SERVER-D') { throw 'PsExec lost the multi-server target list.' }
-    $batch.RunId = $script:runId.ToString('N'); $batch.StartedAtUtc = [datetime]::UtcNow.ToString('o')
-    $null = Complete-TestGuiOperation $batch 'BatchAssessment' 2
-    $transportMode.SelectedIndex = 0
-    if (-not $credentialCheck.Enabled -or -not $sslCheck.Enabled -or -not $credentialCheck.Checked -or -not $sslCheck.Checked -or
-        $psExecField.Enabled -or $body.RowStyles[4].Height -ne 0) { throw 'Switching back to WinRM did not restore its connection preferences.' }
-    $transportMode.SelectedIndex = 1
-    $psExecField.Text = ''
     $before = $script:mockLaunchCount
     Start-WskHardeningPreview
     if ($script:mockLaunchCount -ne $before -or $logBox.Text -notlike '*exactly one remote server*') { throw 'Multiple-target hardening preview was allowed.' }
     $targetsField.Text = 'SERVER-A'
     Start-WskHardeningPreview
-    if ((Get-TestGuiArgument 'Operation') -cne 'Preview' -or (Get-TestGuiArgument 'Transport') -cne 'PsExec' -or
-        $script:capturedArguments -notmatch '"-AcceptPsExecEula"' -or $script:capturedArguments -match '"-Approved"|"-Apply"|"-PsExecPath"|"-PromptForCredential"|"-UseSSL"') { throw 'PsExec preview failed to use PATH discovery or launched incompatible options.' }
+    if ((Get-TestGuiArgument 'Operation') -cne 'Preview' -or (Get-TestGuiArgument 'Transport') -cne 'WinRM' -or
+        $script:capturedArguments -notmatch '"-PromptForCredential"' -or $script:capturedArguments -notmatch '"-UseSSL"' -or
+        $script:capturedArguments -match '"-Approved"|"-Apply"') { throw 'WinRM preview did not use the selected connection settings.' }
     if ((Get-TestGuiArgument 'ExceptionsPath') -cne $exceptionFixture) { throw 'Hardening preview silently discarded the exception ledger.' }
     $plan = New-TestGuiPlan
     $null = Complete-TestGuiOperation $plan 'HardeningPlan'
@@ -252,9 +225,9 @@ try {
     $script:allowTestApply = $true
     Start-WskHardeningApply
     if ($script:mockLaunchCount -ne ($before+1) -or (Get-TestGuiArgument 'Operation') -cne 'Apply' -or
-        (Get-TestGuiArgument 'PlanPath') -cne $planPath -or (Get-TestGuiArgument 'Transport') -cne 'PsExec' -or
-        $script:capturedArguments -notmatch '"-Approved"' -or $script:capturedArguments -notmatch '"-AcceptPsExecEula"' -or
-        $script:capturedArguments -match '"-PromptForCredential"|"-UseSSL"' -or $applyButton.Enabled) { throw 'Confirmed remote Apply did not use the reviewed plan and PsExec connection.' }
+        (Get-TestGuiArgument 'PlanPath') -cne $planPath -or (Get-TestGuiArgument 'Transport') -cne 'WinRM' -or
+        $script:capturedArguments -notmatch '"-Approved"' -or $script:capturedArguments -notmatch '"-PromptForCredential"' -or
+        $script:capturedArguments -notmatch '"-UseSSL"' -or $applyButton.Enabled) { throw 'Confirmed remote Apply did not use the reviewed plan and WinRM connection settings.' }
     if ((@(Get-Content -LiteralPath (Get-TestGuiArgument 'ControlListPath')) -join ',') -cne 'TEST-READY') { throw 'Apply sent a control that was not selected and Ready.' }
     if ((Get-TestGuiArgument 'ExceptionsPath') -cne $exceptionFixture) { throw 'Hardening apply silently discarded the exception ledger.' }
     $applyResult = [pscustomobject]@{RunId=$script:runId.ToString('N');PlanId=$plan.PlanId;StartedAtUtc=[datetime]::UtcNow.ToString('o')}
@@ -265,8 +238,6 @@ try {
         { $clientField.Text += 'x' }, { $baselineField.Text += 'x' }, { $exceptionField.Text += 'x' },
         { $outputField.Text += 'x' }, { $targetsField.Text += 'x' },
         { $credentialCheck.Checked = -not $credentialCheck.Checked }, { $sslCheck.Checked = -not $sslCheck.Checked },
-        { $transportMode.SelectedIndex = 1 - $transportMode.SelectedIndex }, { $psExecField.Text += 'x' },
-        { $psExecEulaCheck.Checked = -not $psExecEulaCheck.Checked },
         { $targetMode.SelectedIndex = 1 - $targetMode.SelectedIndex }
     )) {
         Show-WskHardeningPlan -Plan $plan -Path $planPath
@@ -275,9 +246,9 @@ try {
         if ($null -ne $script:hardeningPlan -or $applyButton.Enabled) { throw 'Changed inputs did not invalidate the hardening preview.' }
     }
     $baselineField.Text = ''; $exceptionField.Text = $exceptionFixture; $targetMode.SelectedIndex = 0
-    if ($targetsField.Enabled -or $transportMode.Enabled -or $credentialCheck.Enabled -or $sslCheck.Enabled -or $psExecField.Enabled -or $psExecOptions.Enabled) { throw 'Remote options remained active for local operation.' }
+    if ($targetsField.Enabled -or $credentialCheck.Enabled -or $sslCheck.Enabled) { throw 'Remote options remained active for local operation.' }
     Start-WskHardeningPreview
-    if ($script:capturedArguments -notlike '*Invoke-WintelSecurityHardening.ps1*' -or $script:capturedArguments -match '"-ComputerListPath"|"-PromptForCredential"|"-UseSSL"|"-Apply"|"-Approved"|"-Transport"|"-PsExecPath"|"-AcceptPsExecEula"') { throw 'Local preview did not use the local, read-only entry point.' }
+    if ($script:capturedArguments -notlike '*Invoke-WintelSecurityHardening.ps1*' -or $script:capturedArguments -match '"-ComputerListPath"|"-PromptForCredential"|"-UseSSL"|"-Apply"|"-Approved"|"-Transport"') { throw 'Local preview did not use the local, read-only entry point.' }
     if ((Get-TestGuiArgument 'ExceptionsPath') -cne $exceptionFixture) { throw 'Local hardening preview silently discarded the exception ledger.' }
     $localPlan = New-TestGuiPlan
     $localDirectory = Complete-TestGuiOperation $localPlan 'HardeningPlan'
@@ -295,7 +266,7 @@ try {
     Show-WskHardeningPlan -Plan $plan -Path $planPath
     Show-WskBundledSample
     if ($null -ne $script:hardeningPlan -or $applyButton.Enabled) { throw 'Loading a synthetic sample must discard any apply eligibility.' }
-    Write-Host 'PASS: AI preview cancellation, exact approved send and advisory output; local demo, WinRM/PsExec routing, hardening approval and report validation.'
+    Write-Host 'PASS: AI preview cancellation, exact approved send and advisory output; local demo, WinRM routing, hardening approval and report validation.'
 } finally {
     $timer.Stop()
     $timer.Dispose()

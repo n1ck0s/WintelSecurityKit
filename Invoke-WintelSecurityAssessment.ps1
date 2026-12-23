@@ -29,9 +29,7 @@ param(
     [string]$ComputerListPath,
     [switch]$PromptForCredential,
     [switch]$UseSSL,
-    [ValidateSet('WinRM','PsExec')][string]$Transport='WinRM',
-    [string]$PsExecPath,
-    [switch]$AcceptPsExecEula
+    [ValidateSet('WinRM')][string]$Transport='WinRM'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -44,13 +42,13 @@ try {
         if ($Demo) { throw 'Demo cannot be combined with remote targets.' }
         $stage = 'starting remote assessment'
         $remoteOptions = @{ Operation='Assess'; RunId=$RunId; ClientName=$ClientName }
-        foreach ($name in @('ComputerName','ComputerListPath','BaselinePath','OutputDirectory','ExceptionsPath','PromptForCredential','UseSSL','Transport','PsExecPath','AcceptPsExecEula')) {
+        foreach ($name in @('ComputerName','ComputerListPath','BaselinePath','OutputDirectory','ExceptionsPath','PromptForCredential','UseSSL','Transport')) {
             if ($PSBoundParameters.ContainsKey($name)) { $remoteOptions[$name]=$PSBoundParameters[$name] }
         }
         & (Join-Path $PSScriptRoot 'Invoke-WintelSecurityRemote.ps1') @remoteOptions
         exit $LASTEXITCODE
     }
-    if ($PromptForCredential -or $UseSSL -or $PSBoundParameters.ContainsKey('Transport') -or $PsExecPath -or $AcceptPsExecEula) { throw 'Remote connection options require ComputerName or ComputerListPath.' }
+    if ($PromptForCredential -or $UseSSL -or $PSBoundParameters.ContainsKey('Transport')) { throw 'Remote connection options require ComputerName or ComputerListPath.' }
     if ([string]::IsNullOrWhiteSpace($BaselinePath)) { $BaselinePath = Join-Path $PSScriptRoot 'Baselines\windows-server-foundation.v1.json' }
     if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $PSScriptRoot 'Reports' }
     $started = [datetime]::UtcNow.ToString('o')

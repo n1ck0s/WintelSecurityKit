@@ -70,13 +70,13 @@ $subtitle.Location = New-Object Drawing.Point(26, 65); $subtitle.Size = New-Obje
 $header.Controls.AddRange(@($title, $subtitle)); $form.Controls.Add($header)
 
 $body = New-Object Windows.Forms.TableLayoutPanel
-$body.Dock = 'Fill'; $body.Padding = New-Object Windows.Forms.Padding(24, 12, 24, 12); $body.ColumnCount = 3; $body.RowCount = 15
+$body.Dock = 'Fill'; $body.Padding = New-Object Windows.Forms.Padding(24, 12, 24, 12); $body.ColumnCount = 3; $body.RowCount = 13
 $body.AutoScroll = $true
 $body.AutoScrollMinSize = New-Object Drawing.Size(0, 786)
 [void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle([Windows.Forms.SizeType]::Absolute, 140)))
 [void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle([Windows.Forms.SizeType]::Percent, 100)))
 [void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle([Windows.Forms.SizeType]::Absolute, 100)))
-foreach ($height in @(48, 38, 58, 38, 0, 0, 38, 38, 38, 38, 90, 38, 0)) { [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Absolute, $height))) }
+foreach ($height in @(48, 38, 58, 38, 38, 38, 38, 38, 90, 38, 0)) { [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Absolute, $height))) }
 [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Percent, 100)))
 [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Absolute, 46)))
 $form.Controls.Add($body); $body.BringToFront()
@@ -113,50 +113,17 @@ $targetsField = Add-WskField -Label 'Remote servers' -Row 2 -Text ''
 $targetsField.Multiline = $true; $targetsField.ScrollBars = 'Vertical'; $targetsField.Height = 48
 $targetsField.AccessibleDescription = 'Enter one server per line, or separate names with commas or semicolons. Hardening requires one server.'
 $connectionLabel = New-Object Windows.Forms.Label
-$connectionLabel.Text = 'Connection'; $connectionLabel.Dock = 'Fill'; $connectionLabel.TextAlign = 'MiddleLeft'
+$connectionLabel.Text = 'WinRM'; $connectionLabel.Dock = 'Fill'; $connectionLabel.TextAlign = 'MiddleLeft'
 $body.Controls.Add($connectionLabel, 0, 3)
 $connectionOptions = New-Object Windows.Forms.FlowLayoutPanel
 $connectionOptions.Dock = 'Fill'; $connectionOptions.WrapContents = $false
-$transportMode = New-Object Windows.Forms.ComboBox
-$transportMode.DropDownStyle = 'DropDownList'; $transportMode.Width = 190
-[void]$transportMode.Items.AddRange([object[]]@('WinRM', 'PsExec')); $transportMode.SelectedIndex = 0
-$transportMode.AccessibleDescription = 'Choose WinRM or Microsoft Sysinternals PsExec for remote connections.'
-$connectionOptions.Controls.AddRange(@($transportMode, $credentialCheck, $sslCheck))
+$connectionOptions.Controls.AddRange(@($credentialCheck, $sslCheck))
 $body.Controls.Add($connectionOptions, 1, 3); $body.SetColumnSpan($connectionOptions, 2)
-$psExecField = Add-WskField -Label 'PsExec executable' -Row 4 -Text ''
-$psExecField.AccessibleDescription = 'Select Microsoft-signed PsExec.exe or PsExec64.exe, or leave blank to find it on PATH.'
-$psExecLabel = $body.GetControlFromPosition(0, 4)
-$psExecButton = New-Object Windows.Forms.Button
-$psExecButton.Text = 'Browse...'; $psExecButton.Dock = 'Fill'; $psExecButton.Margin = New-Object Windows.Forms.Padding(3, 5, 0, 5)
-$psExecButton.Add_Click({
-    $dialog = New-Object Windows.Forms.OpenFileDialog
-    try { $dialog.Filter = 'PsExec executable (PsExec*.exe)|PsExec*.exe'; if ($dialog.ShowDialog($form) -eq 'OK') { $psExecField.Text = $dialog.FileName } } finally { $dialog.Dispose() }
-})
-$body.Controls.Add($psExecButton, 2, 4)
-$psExecOptions = New-Object Windows.Forms.Panel
-$psExecOptions.Dock = 'Fill'
-$psExecEulaCheck = New-Object Windows.Forms.CheckBox
-$psExecEulaCheck.Text = 'I accept the PsExec license terms'; $psExecEulaCheck.AutoSize = $true; $psExecEulaCheck.Location = New-Object Drawing.Point(3, 2)
-$psExecLicenseLink = New-Object Windows.Forms.LinkLabel
-$psExecLicenseLink.Text = 'Read license terms'; $psExecLicenseLink.AutoSize = $true; $psExecLicenseLink.Location = New-Object Drawing.Point(295, 5)
-$psExecLicenseLink.Add_LinkClicked({
-    try {
-        $licenseInfo = New-Object Diagnostics.ProcessStartInfo
-        $licenseInfo.FileName = 'https://learn.microsoft.com/en-us/sysinternals/license-terms'; $licenseInfo.UseShellExecute = $true
-        [void][Diagnostics.Process]::Start($licenseInfo)
-    } catch { [void][Windows.Forms.MessageBox]::Show($form, $_.Exception.Message, 'Could not open license terms', 'OK', 'Error') }
-})
-$psExecHint = New-Object Windows.Forms.Label
-$psExecHint.Text = 'Uses the current elevated Windows account and ADMIN$ access. Leave the executable blank to search PATH.'
-$psExecHint.Dock = 'Bottom'; $psExecHint.Height = 40
-$psExecHint.ForeColor = [Drawing.Color]::FromArgb(60, 83, 100)
-$psExecOptions.Controls.AddRange(@($psExecEulaCheck, $psExecLicenseLink, $psExecHint))
-$body.Controls.Add($psExecOptions, 1, 5); $body.SetColumnSpan($psExecOptions, 2)
-$clientField = Add-WskField -Label 'Client / site' -Row 6 -Text ''
-$baselineField = Add-WskField -Label 'Baseline JSON' -Row 7 -Text ''
+$clientField = Add-WskField -Label 'Client / site' -Row 4 -Text ''
+$baselineField = Add-WskField -Label 'Baseline JSON' -Row 5 -Text ''
 $baselineField.AccessibleDescription = 'Leave blank to use the bundled baseline.'
-$exceptionField = Add-WskField -Label 'Exceptions JSON' -Row 8 -Text ''
-$outputField = Add-WskField -Label 'Reports folder' -Row 9 -Text (Join-Path $script:kitRoot 'Reports')
+$exceptionField = Add-WskField -Label 'Exceptions JSON' -Row 6 -Text ''
+$outputField = Add-WskField -Label 'Reports folder' -Row 7 -Text (Join-Path $script:kitRoot 'Reports')
 
 $baselineButton = New-Object Windows.Forms.Button
 $baselineButton.Text = 'Browse...'; $baselineButton.Dock = 'Fill'; $baselineButton.Margin = New-Object Windows.Forms.Padding(3, 5, 0, 5)
@@ -164,21 +131,21 @@ $baselineButton.Add_Click({
     $dialog = New-Object Windows.Forms.OpenFileDialog
     try { $dialog.Filter = 'JSON baseline (*.json)|*.json'; $dialog.InitialDirectory = Join-Path $script:kitRoot 'Baselines'; if ($dialog.ShowDialog($form) -eq 'OK') { $baselineField.Text = $dialog.FileName } } finally { $dialog.Dispose() }
 })
-$body.Controls.Add($baselineButton, 2, 7)
+$body.Controls.Add($baselineButton, 2, 5)
 $exceptionButton = New-Object Windows.Forms.Button
 $exceptionButton.Text = 'Browse...'; $exceptionButton.Dock = 'Fill'; $exceptionButton.Margin = New-Object Windows.Forms.Padding(3, 5, 0, 5)
 $exceptionButton.Add_Click({
     $dialog = New-Object Windows.Forms.OpenFileDialog
     try { $dialog.Filter = 'JSON exceptions (*.json)|*.json'; $dialog.InitialDirectory = Join-Path $script:kitRoot 'Samples'; if ($dialog.ShowDialog($form) -eq 'OK') { $exceptionField.Text = $dialog.FileName } } finally { $dialog.Dispose() }
 })
-$body.Controls.Add($exceptionButton, 2, 8)
+$body.Controls.Add($exceptionButton, 2, 6)
 $outputButton = New-Object Windows.Forms.Button
 $outputButton.Text = 'Browse...'; $outputButton.Dock = 'Fill'; $outputButton.Margin = New-Object Windows.Forms.Padding(3, 5, 0, 5)
 $outputButton.Add_Click({
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
     try { $dialog.Description = 'Choose the parent folder for assessment reports'; if (Test-Path -LiteralPath $outputField.Text -PathType Container) { $dialog.SelectedPath = $outputField.Text }; if ($dialog.ShowDialog($form) -eq 'OK') { $outputField.Text = $dialog.SelectedPath } } finally { $dialog.Dispose() }
 })
-$body.Controls.Add($outputButton, 2, 9)
+$body.Controls.Add($outputButton, 2, 7)
 
 $buttons = New-Object Windows.Forms.FlowLayoutPanel
 $buttons.Dock = 'Fill'; $buttons.WrapContents = $true
@@ -195,10 +162,10 @@ $previewButton = New-Object Windows.Forms.Button
 $previewButton.Text = 'Preview hardening'; $previewButton.Size = New-Object Drawing.Size(165, 36)
 $applyButton = New-Object Windows.Forms.Button
 $applyButton.Text = 'Apply selected changes'; $applyButton.Size = New-Object Drawing.Size(190, 36); $applyButton.Enabled = $false
-$buttons.Controls.AddRange(@($runButton, $sampleButton, $openButton, $aiReviewButton, $previewButton, $applyButton)); $body.Controls.Add($buttons, 0, 10); $body.SetColumnSpan($buttons, 3)
+$buttons.Controls.AddRange(@($runButton, $sampleButton, $openButton, $aiReviewButton, $previewButton, $applyButton)); $body.Controls.Add($buttons, 0, 8); $body.SetColumnSpan($buttons, 3)
 $statusLabel = New-Object Windows.Forms.Label
 $statusLabel.Text = 'Ready. Leave the baseline field blank to use the bundled settings.'; $statusLabel.Dock = 'Fill'; $statusLabel.TextAlign = 'MiddleLeft'; $statusLabel.ForeColor = [Drawing.Color]::FromArgb(16, 43, 70)
-$body.Controls.Add($statusLabel, 0, 11); $body.SetColumnSpan($statusLabel, 3)
+$body.Controls.Add($statusLabel, 0, 9); $body.SetColumnSpan($statusLabel, 3)
 $planGrid = New-Object Windows.Forms.DataGridView
 $planGrid.Dock = 'Fill'; $planGrid.Visible = $false; $planGrid.AllowUserToAddRows = $false; $planGrid.AllowUserToDeleteRows = $false
 $planGrid.RowHeadersVisible = $false; $planGrid.AutoSizeColumnsMode = 'Fill'; $planGrid.SelectionMode = 'FullRowSelect'; $planGrid.MultiSelect = $false
@@ -211,19 +178,19 @@ foreach ($columnSpec in @(@('ControlId','Control',95),@('Title','Setting',160),@
     $column.Name = $columnSpec[0]; $column.HeaderText = $columnSpec[1]; $column.FillWeight = $columnSpec[2]; $column.ReadOnly = $true
     [void]$planGrid.Columns.Add($column)
 }
-$body.Controls.Add($planGrid, 0, 12); $body.SetColumnSpan($planGrid, 3)
+$body.Controls.Add($planGrid, 0, 10); $body.SetColumnSpan($planGrid, 3)
 $logBox = New-Object Windows.Forms.TextBox
 $logBox.Multiline = $true; $logBox.ReadOnly = $true; $logBox.ScrollBars = 'Both'; $logBox.WordWrap = $false; $logBox.Dock = 'Fill'; $logBox.BackColor = [Drawing.Color]::White; $logBox.Font = New-Object Drawing.Font('Consolas', 9)
 $logBox.Text = 'The command-line entry point supports Server Core and scripted execution.' + [Environment]::NewLine + 'Invoke-WintelSecurityAssessment.ps1 -Demo -OutputDirectory .\Reports' + [Environment]::NewLine + [Environment]::NewLine + 'This launcher respects the existing PowerShell execution policy. No modules are downloaded.'
-$body.Controls.Add($logBox, 0, 13); $body.SetColumnSpan($logBox, 3)
+$body.Controls.Add($logBox, 0, 11); $body.SetColumnSpan($logBox, 3)
 $footnote = New-Object Windows.Forms.Label
 $footnote.Text = 'Outputs: self-contained HTML, JSON and CSV. Reports may contain sensitive system configuration.' + [Environment]::NewLine + 'Coded by Nick Pylarinos'; $footnote.Dock = 'Fill'; $footnote.TextAlign = 'MiddleLeft'; $footnote.Font = New-Object Drawing.Font('Segoe UI', 9); $footnote.ForeColor = [Drawing.Color]::FromArgb(91, 110, 124)
-$body.Controls.Add($footnote, 0, 14); $body.SetColumnSpan($footnote, 3)
+$body.Controls.Add($footnote, 0, 12); $body.SetColumnSpan($footnote, 3)
 
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 300
 function Get-WskInputSnapshot {
-    return ([ordered]@{ Target=$targetMode.SelectedIndex; Servers=$targetsField.Text; Transport=[string]$transportMode.SelectedItem; PsExecPath=$psExecField.Text; AcceptPsExecEula=$psExecEulaCheck.Checked; Client=$clientField.Text; Baseline=$baselineField.Text; Exceptions=$exceptionField.Text; Output=$outputField.Text; Credential=$credentialCheck.Checked; UseSSL=$sslCheck.Checked } | ConvertTo-Json -Compress)
+    return ([ordered]@{ Target=$targetMode.SelectedIndex; Servers=$targetsField.Text; Client=$clientField.Text; Baseline=$baselineField.Text; Exceptions=$exceptionField.Text; Output=$outputField.Text; Credential=$credentialCheck.Checked; UseSSL=$sslCheck.Checked } | ConvertTo-Json -Compress)
 }
 function Get-WskSelectedControlIds {
     foreach ($row in $planGrid.Rows) {
@@ -237,7 +204,7 @@ function Update-WskApplyState {
 function Invalidate-WskHardeningPlan {
     $hadPlan = $null -ne $script:hardeningPlan
     $script:hardeningPlan = $null; $script:hardeningPlanPath = $null; $script:planInputs = $null; $script:planFileHash = $null
-    $planGrid.Rows.Clear(); $planGrid.Visible = $false; $body.RowStyles[12].Height = 0
+    $planGrid.Rows.Clear(); $planGrid.Visible = $false; $body.RowStyles[10].Height = 0
     $applyButton.Enabled = $false
     if ($hadPlan) {
         $script:lastHtmlPath = $null; $openButton.Enabled = $false
@@ -247,15 +214,9 @@ function Invalidate-WskHardeningPlan {
 function Update-WskTargetState {
     $remote = $targetMode.SelectedIndex -eq 1
     $idle = $null -eq $script:scanProcess
-    $psExec = $remote -and $transportMode.SelectedItem -eq 'PsExec'
     $targetsField.Enabled = $remote -and $idle
-    $transportMode.Enabled = $remote -and $idle
-    $credentialCheck.Enabled = $remote -and $idle -and -not $psExec
-    $sslCheck.Enabled = $remote -and $idle -and -not $psExec
-    foreach ($control in @($psExecField, $psExecLabel, $psExecButton, $psExecOptions)) { $control.Visible = $psExec; $control.Enabled = $psExec -and $idle }
-    $body.RowStyles[4].Height = $(if ($psExec) { 38 } else { 0 })
-    $body.RowStyles[5].Height = $(if ($psExec) { 70 } else { 0 })
-    $body.AutoScrollMinSize = New-Object Drawing.Size(0, $(if ($psExec) { 894 } else { 786 }))
+    $credentialCheck.Enabled = $remote -and $idle
+    $sslCheck.Enabled = $remote -and $idle
 }
 function Get-WskGuiTargets {
     $targets = @($targetsField.Text -split '[,;\r\n]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -298,7 +259,7 @@ function Show-WskHardeningPlan {
     $script:hardeningPlan = $Plan; $script:hardeningPlanPath = $Path
     $script:planInputs = Get-WskInputSnapshot
     $script:planFileHash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash
-    $planGrid.Visible = $true; $body.RowStyles[12].Height = 180
+    $planGrid.Visible = $true; $body.RowStyles[10].Height = 180
     $ready = @($Plan.Actions | Where-Object { $_.Status -ceq 'Ready' }).Count
     $statusLabel.Text = "Preview complete for $($Plan.Context.ComputerName). $ready changes available; select individual changes to apply."
     $logBox.AppendText([Environment]::NewLine + 'No settings were changed. Review current values, proposed values and impacts before selecting changes.' + [Environment]::NewLine + "Plan: $Path")
@@ -524,16 +485,13 @@ function Start-WskGuiOperation {
         if ($script:isRemoteOperation) {
             $targets = @(Get-WskGuiTargets)
             if ($Operation -ne 'Assess' -and $targets.Count -ne 1) { throw 'Hardening preview and apply require exactly one remote server.' }
-            if ($transportMode.SelectedItem -eq 'PsExec' -and -not $psExecEulaCheck.Checked) { throw 'Review the PsExec license terms and select the acceptance checkbox before connecting.' }
         }
         $entryName = 'Invoke-WintelSecurityAssessment.ps1'
         if ($script:isRemoteOperation) { $entryName = 'Invoke-WintelSecurityRemote.ps1' }
         elseif ($Operation -ne 'Assess') { $entryName = 'Invoke-WintelSecurityHardening.ps1' }
         $entryPoint = Join-Path $script:kitRoot $entryName
         if (-not (Test-Path -LiteralPath $entryPoint -PathType Leaf)) { throw "Command-line entry point not found: $entryPoint" }
-        $inputFields = @($baselineField, $exceptionField)
-        if ($script:isRemoteOperation -and $transportMode.SelectedItem -eq 'PsExec') { $inputFields += $psExecField }
-        foreach ($field in $inputFields) {
+        foreach ($field in @($baselineField, $exceptionField)) {
             if (-not [string]::IsNullOrWhiteSpace($field.Text) -and -not (Test-Path -LiteralPath $field.Text -PathType Leaf)) { throw "File not found: $($field.Text)" }
         }
         if ($Operation -eq 'Apply' -and ($null -eq $script:hardeningPlan -or $ControlIds.Count -eq 0 -or $script:planInputs -cne (Get-WskInputSnapshot))) { throw 'A current preview and selected changes are required.' }
@@ -549,14 +507,9 @@ function Start-WskGuiOperation {
         if ($script:isRemoteOperation) {
             $options.ComputerListPath = New-WskRequestFile -Lines $targets -Kind 'targets'
             $options.Operation = $Operation
-            $options.Transport = [string]$transportMode.SelectedItem
-            if ($transportMode.SelectedItem -eq 'PsExec') {
-                if (-not [string]::IsNullOrWhiteSpace($psExecField.Text)) { $options.PsExecPath = (Resolve-Path -LiteralPath $psExecField.Text).ProviderPath }
-                $switches += '-AcceptPsExecEula'
-            } else {
-                if ($credentialCheck.Checked) { $switches += '-PromptForCredential' }
-                if ($sslCheck.Checked) { $switches += '-UseSSL' }
-            }
+            $options.Transport = 'WinRM'
+            if ($credentialCheck.Checked) { $switches += '-PromptForCredential' }
+            if ($sslCheck.Checked) { $switches += '-UseSSL' }
         }
         if ($Operation -eq 'Apply') {
             $options.PlanPath = $script:hardeningPlanPath
@@ -587,8 +540,7 @@ function Start-WskGuiOperation {
         if ($Operation -eq 'Apply') { $script:hardeningPlan = $null; $script:hardeningPlanPath = $null; $script:planInputs = $null; $script:planFileHash = $null }
         $logBox.Text = "$Operation runs in the Windows PowerShell console. Review and answer any prompts there." + [Environment]::NewLine + 'Reports folder: ' + $script:activeOutput
         if ($script:isRemoteOperation) {
-            $logBox.AppendText([Environment]::NewLine + 'Remote servers: ' + ($targets -join ', ') + [Environment]::NewLine + 'Connection: ' + [string]$transportMode.SelectedItem)
-            if ($transportMode.SelectedItem -eq 'PsExec') { $logBox.AppendText([Environment]::NewLine + 'PsExec uses the current elevated Windows account; no password is passed on its command line.') }
+            $logBox.AppendText([Environment]::NewLine + 'Remote servers: ' + ($targets -join ', ') + [Environment]::NewLine + 'Connection: WinRM')
         }
         Set-WskRunningState $true
         $timer.Start()
@@ -742,10 +694,8 @@ $sampleButton.Add_Click({ Show-WskBundledSample })
 $aiReviewButton.Add_Click({ Start-WskAiReview })
 $previewButton.Add_Click({ Start-WskHardeningPreview })
 $applyButton.Add_Click({ Start-WskHardeningApply })
-foreach ($field in @($targetsField, $psExecField, $clientField, $baselineField, $exceptionField, $outputField)) { $field.Add_TextChanged({ Invalidate-WskHardeningPlan }) }
+foreach ($field in @($targetsField, $clientField, $baselineField, $exceptionField, $outputField)) { $field.Add_TextChanged({ Invalidate-WskHardeningPlan }) }
 $targetMode.Add_SelectedIndexChanged({ Invalidate-WskHardeningPlan; Update-WskTargetState })
-$transportMode.Add_SelectedIndexChanged({ Invalidate-WskHardeningPlan; Update-WskTargetState })
-$psExecEulaCheck.Add_CheckedChanged({ Invalidate-WskHardeningPlan })
 $credentialCheck.Add_CheckedChanged({ Invalidate-WskHardeningPlan })
 $sslCheck.Add_CheckedChanged({ Invalidate-WskHardeningPlan })
 $planGrid.Add_CurrentCellDirtyStateChanged({ if ($planGrid.IsCurrentCellDirty) { [void]$planGrid.CommitEdit([Windows.Forms.DataGridViewDataErrorContexts]::Commit) } })
